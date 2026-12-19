@@ -336,14 +336,15 @@ function CaptainEditorForm({
     promoteId ? scopeThreadRef(environmentId, promoteId) : null,
     (thread) => thread?.title,
   );
-  const startingPreset =
-    rolePresets.find((preset) => preset.avatar === initialAvatar) ?? rolePresets[0];
-  const defaultAvatar = savedProfile?.avatar ?? initialAvatar ?? startingPreset.avatar;
-  const defaultMission = savedProfile?.mission ?? (creating ? startingPreset.mission : "");
+  const startingPreset = creating
+    ? (rolePresets.find((preset) => preset.avatar === initialAvatar) ?? null)
+    : null;
+  const defaultAvatar = savedProfile?.avatar ?? initialAvatar ?? avatarIds[0];
+  const defaultMission = savedProfile?.mission ?? startingPreset?.mission ?? "";
   const defaultMemory = savedProfile?.memory ?? "";
   const defaultIsolation = savedProfile?.isolation ?? "shared";
   const defaultMaxWorkers = String(savedProfile?.maxWorkers ?? 4);
-  const [preset, setPreset] = useState<RolePreset | null>(creating ? startingPreset : null);
+  const [preset, setPreset] = useState<RolePreset | null>(startingPreset);
   const [avatarOverride, setAvatar] = useState<string | null>(null);
   const [nameOverride, setName] = useState<string | null>(null);
   const [missionOverride, setMission] = useState<string | null>(null);
@@ -357,7 +358,9 @@ function CaptainEditorForm({
   const [error, setError] = useState<string | null>(null);
   const launch = useCaptainLaunch(environmentId, creating);
   const originalName = savedProfile?.name ?? promotedTitle?.slice(0, 60) ?? "";
-  const initialName = creating ? availablePresetName(startingPreset.name, profiles) : originalName;
+  const initialName = startingPreset
+    ? availablePresetName(startingPreset.name, profiles)
+    : originalName;
   const name = nameOverride ?? (preset ? availablePresetName(preset.name, profiles) : originalName);
   const avatar = avatarOverride ?? preset?.avatar ?? defaultAvatar;
   const visibleAvatar = avatarIds.find((id) => id === avatar) ?? avatarIds[0];

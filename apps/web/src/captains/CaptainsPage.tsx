@@ -321,7 +321,17 @@ function Roster({ environmentId, online }: { environmentId: EnvironmentId; onlin
             )}
           </div>
         )}
-        {!selected && picker && <div className="mx-auto mt-5 max-w-[720px]">{picker}</div>}
+        {!selected && canEdit && loaded && (
+          <div className="mx-auto mt-5 flex max-w-[720px] flex-wrap items-center gap-2">
+            {projects.length > 0 && (
+              <Button variant="outline" size="sm" onClick={() => setEditor({})}>
+                <PencilLineIcon />
+                <T>Write my own</T>
+              </Button>
+            )}
+            {picker}
+          </div>
+        )}
       </div>
       {(editor || (canEdit && promote)) && (
         <CaptainEditor
