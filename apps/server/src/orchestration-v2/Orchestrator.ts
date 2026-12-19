@@ -114,6 +114,11 @@ import {
 import { isPlaceholderThreadTitle } from "./placeholderThreadTitle.ts";
 import { combinePullRequestWatchWakes, type PullRequestWatchWake } from "./pullRequestWatch.ts";
 import { outputRequestProblem } from "./runOutput.ts";
+import {
+  activeCaptain,
+  CAPTAIN_ACTIVE_WORKER_STATUSES,
+  captainWorkerLimitProblem,
+} from "./captainContext.ts";
 import { userFacingDispatchErrorMessage } from "./UserFacingErrors.ts";
 import * as WorktreeSetupTracker from "../project/WorktreeSetupTracker.ts";
 import { withoutParentSpan } from "../serverActivation.ts";
@@ -19189,6 +19194,34 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           Effect.andThen(startNextQueuedRun(command.threadId, { latestRunEnded: true })),
         ),
       );
+    }
+
+    if (command.type === "delegated_task.request") {
+      const settings = yield* serverSettings.getSettings.pipe(mapDispatchError(command));
+      const captain = activeCaptain(settings, command.parentThreadId);
+      if (captain !== undefined) {
+        const isolation = command.workspaceStrategy === undefined ? "shared" : "worktree";
+        if (isolation !== captain.isolation) {
+          return yield* new OrchestratorDispatchError({
+            commandId: command.commandId,
+            commandType: command.type,
+            cause: `Captain workers require isolation "${captain.isolation}".`,
+          });
+        }
+        const { subagents } = yield* projectionStore
+          .getThreadRecords(command.parentThreadId, ["subagents"], {
+            subagentStatuses: CAPTAIN_ACTIVE_WORKER_STATUSES,
+          })
+          .pipe(mapDispatchError(command));
+        const workerLimitProblem = captainWorkerLimitProblem(captain, subagents);
+        if (workerLimitProblem !== undefined) {
+          return yield* new OrchestratorDispatchError({
+            commandId: command.commandId,
+            commandType: command.type,
+            cause: workerLimitProblem,
+          });
+        }
+      }
     }
 
     const plan = yield* dispatchOnce(command, cascadeIds, pendingRestartStop).pipe(

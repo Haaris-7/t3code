@@ -4983,7 +4983,10 @@ describe("AcpAdapter", () => {
         const noteSetAt = "2026-11-23T14:02:17.000Z";
         const tag = (note: string) =>
           `<external_mcp_app_item-1 updated_at="${noteSetAt}">${note}</external_mcp_app_item-1>`;
-        const ctx = (note: string) => [{ key: "mcp_app_item-1", text: note, updatedAt: noteSetAt }];
+        const ctx = (note: string) => [
+          { key: "mcp_app_item-1", text: note, updatedAt: noteSetAt },
+          { key: "t3_captain", text: "Coordinate the release.", repeatOnStart: true },
+        ];
         const runTurn = Effect.fn("appCtx.turn")(function* (
           text: string,
           note: string,
@@ -5033,10 +5036,9 @@ describe("AcpAdapter", () => {
           (yield* runTurn("What did the app report?", "Created Jira issue PROJ-42")).prompt,
           tag("Created Jira issue PROJ-42"),
         );
-        assert.notInclude(
-          (yield* runTurn("Follow up", "Created Jira issue PROJ-42")).prompt,
-          "external_mcp_app_item-1",
-        );
+        const followUp = yield* runTurn("Follow up", "Created Jira issue PROJ-42");
+        assert.notInclude(followUp.prompt, "external_mcp_app_item-1");
+        assert.include(followUp.prompt, "<external_t3_captain>Coordinate the release.");
         assert.include(
           (yield* runTurn("Updated", "Updated Jira issue PROJ-43")).prompt,
           tag("Updated Jira issue PROJ-43"),

@@ -13,6 +13,7 @@ import {
   ClaudeSettings,
   DEFAULT_SERVER_SETTINGS,
   requiredScopesForProjectMutation,
+  requiredScopesForServerSettingsPatch,
   resolveIdleCompaction,
   resolveProjectProviderInstanceEnabled,
   resolveProviderInstanceEnabled,
@@ -37,6 +38,43 @@ const decodeServerSettingsPatch = Schema.decodeUnknownSync(ServerSettingsPatch);
 const encodeServerSettings = Schema.encodeSync(ServerSettings);
 const encodeServerSettingsPatch = Schema.encodeSync(ServerSettingsPatch);
 const decodeClaudeSettings = Schema.decodeUnknownSync(ClaudeSettings);
+
+describe("Captain settings", () => {
+  const profile = {
+    threadId: "captain-release",
+    name: "x".repeat(60),
+    avatar: "x".repeat(30),
+    mission: "x".repeat(4000),
+    memory: "x".repeat(8000),
+    isolation: "worktree",
+    maxWorkers: 12,
+    enabled: true,
+  };
+
+  it("requires orchestration authority to write profile instructions", () => {
+    const patch = decodeServerSettingsPatch({ captains: [profile] });
+    expect(patch.captains).toEqual([profile]);
+    expect(requiredScopesForServerSettingsPatch(patch)).toEqual([
+      "settings:write",
+      "orchestration:operate",
+    ]);
+  });
+
+  it("rejects invalid bounds and multiple profiles for a thread", () => {
+    for (const invalid of [
+      { name: `${profile.name}x` },
+      { avatar: `${profile.avatar}x` },
+      { mission: `${profile.mission}x` },
+      { memory: `${profile.memory}x` },
+      { maxWorkers: 0 },
+      { maxWorkers: 1.5 },
+      { maxWorkers: 13 },
+    ]) {
+      expect(() => decodeServerSettingsPatch({ captains: [{ ...profile, ...invalid }] })).toThrow();
+    }
+    expect(() => decodeServerSettingsPatch({ captains: [profile, profile] })).toThrow();
+  });
+});
 
 describe("storage cleanup settings", () => {
   it("keeps cleanup disabled for existing installations", () => {

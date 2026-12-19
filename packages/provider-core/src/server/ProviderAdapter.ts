@@ -667,6 +667,7 @@ export interface ProviderAdapterTurnInput {
     readonly text: string;
     /** ISO time the note was last set, so a resent note reads as earlier state, not news. */
     readonly updatedAt?: string;
+    readonly repeatOnStart?: boolean;
   }>;
   /** The highest stored turn ordinal of a provider thread in an app thread, or 0. */
   readonly readLatestProviderTurnOrdinal?: (input: {
@@ -864,6 +865,7 @@ export interface ProviderAdapterSessionRuntime {
   readonly driver: ProviderDriverKind;
   readonly providerSessionId: ProviderSessionId;
   readonly providerSession: OrchestrationV2ProviderSession;
+  readonly supportsAppContext?: boolean;
   /** False keeps conversations alive when the provider cannot restore them after a restart. */
   readonly canResumeAfterRestart?: boolean;
   /** How long an idle session stays open, when the provider does useful work while idle. */

@@ -1476,7 +1476,28 @@ export function codexMcpToolApprovalKey(approval: CodexMcpToolApproval): string 
   return JSON.stringify([approval.projectId, approval.instanceId, approval.server, approval.tool]);
 }
 
+export const CaptainProfile = Schema.Struct({
+  threadId: ThreadId,
+  name: Schema.String.check(Schema.isMaxLength(60)),
+  avatar: Schema.String.check(Schema.isMaxLength(30)),
+  mission: Schema.String.check(Schema.isMaxLength(4000)),
+  memory: Schema.String.check(Schema.isMaxLength(8000)),
+  isolation: Schema.Literals(["shared", "worktree"]),
+  maxWorkers: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 12 })),
+  enabled: Schema.Boolean,
+});
+export type CaptainProfile = typeof CaptainProfile.Type;
+
+const CaptainProfiles = Schema.Array(CaptainProfile).check(
+  Schema.makeFilter(
+    (profiles) =>
+      new Set(profiles.map((profile) => profile.threadId)).size === profiles.length ||
+      "A thread can have only one Captain profile.",
+  ),
+);
+
 export const ServerSettings = Schema.Struct({
+  captains: CaptainProfiles.pipe(Schema.withDecodingDefault(Effect.succeed([]))),
   // Null means unmigrated; empty is authoritative and must not resurrect cleared preferences.
   favorites: Schema.NullOr(ModelFavorites).pipe(Schema.withDecodingDefault(Effect.succeed(null))),
   providerModelPreferences: Schema.NullOr(ProviderModelPreferences).pipe(
@@ -2267,6 +2288,7 @@ const ModelSelectionPatch = Schema.Struct({
 });
 
 export const ServerSettingsPatch = Schema.Struct({
+  captains: Schema.optionalKey(CaptainProfiles),
   rememberCodexMcpToolApproval: Schema.optionalKey(CodexMcpToolApproval),
   revokeCodexMcpToolApprovals: Schema.optionalKey(Schema.Array(CodexMcpToolApproval)),
   setModelFavorites: Schema.optionalKey(
@@ -2560,7 +2582,9 @@ export function requiredScopesForServerSettingsPatch(
     ...(changesProviders ? [AuthProvidersManageScope] : []),
     ...(changesAccess ? [AuthAccessWriteScope] : []),
     // Saving a script is choosing a command for the host to run, wherever the patch carries it.
-    ...(carriesProjectScripts(patch) ? [AuthOrchestrationOperateScope] : []),
+    ...(carriesProjectScripts(patch) || patch.captains !== undefined
+      ? [AuthOrchestrationOperateScope]
+      : []),
   ];
 }
 

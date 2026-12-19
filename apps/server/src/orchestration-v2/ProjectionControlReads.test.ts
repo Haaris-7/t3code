@@ -28,6 +28,7 @@ import * as TestClock from "effect/testing/TestClock";
 import * as Tracer from "effect/Tracer";
 
 import * as McpAppModelContext from "../mcpApps/McpAppModelContext.ts";
+import * as ServerSettings from "../serverSettings.ts";
 import * as EventSink from "./EventSink.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ProviderSessionManager from "./ProviderSessionManager.ts";
@@ -200,6 +201,7 @@ const { layerAll: layerPersistence } = makePersistenceLayers();
 function makeControlSession(
   now: DateTime.Utc,
   calls: Array<string>,
+  steers: Array<ProviderAdapter.ProviderAdapterSteerInput>,
 ): ProviderAdapter.ProviderAdapterSessionRuntime {
   const unsupported = () => Effect.die("Unexpected session call in ProjectionControlReads");
   return {
@@ -207,6 +209,7 @@ function makeControlSession(
     driver,
     providerSessionId,
     providerSession: makeProviderSession(providerSessionId, now, { status: "ready" }),
+    supportsAppContext: true,
     events: Stream.empty,
     ensureThread: unsupported,
     resumeThread: unsupported,
@@ -215,6 +218,7 @@ function makeControlSession(
       Effect.sync(() => {
         assert.equal(input.runId, runId);
         calls.push(input.message.text);
+        steers.push(input);
       }),
     interruptTurn: () =>
       Effect.sync(() => {
@@ -350,7 +354,8 @@ it.effect("controls and replies read only their exact durable targets", () =>
     assert.instanceOf(missingThread, ProjectionStore.ProjectionStoreThreadNotFoundError);
 
     const calls: string[] = [];
-    const controlSession = makeControlSession(now, calls);
+    const steers: ProviderAdapter.ProviderAdapterSteerInput[] = [];
+    const controlSession = makeControlSession(now, calls, steers);
     const layerSessions = Layer.succeed(
       ProviderSessionManager.ProviderSessionManagerV2,
       ProviderSessionManager.ProviderSessionManagerV2.of({
@@ -394,6 +399,21 @@ it.effect("controls and replies read only their exact durable targets", () =>
     yield* Effect.gen(function* () {
       const control = yield* ProviderTurnControlService.ProviderTurnControlServiceV2;
       const reply = yield* RuntimeRequestService.RuntimeRequestServiceV2;
+      const settings = yield* ServerSettings.ServerSettingsService;
+      yield* settings.updateSettings({
+        captains: [
+          {
+            threadId,
+            name: "Release Captain",
+            avatar: "🧭",
+            mission: "Coordinate the release.",
+            memory: "Review the deployment diff.",
+            isolation: "shared",
+            maxWorkers: 2,
+            enabled: true,
+          },
+        ],
+      });
       const interrupt = control.interrupt({
         threadId,
         providerThreadId,
@@ -414,6 +434,7 @@ it.effect("controls and replies read only their exact durable targets", () =>
       });
       yield* reply.respond({ threadId, providerSessionId, requestId, decision: "accept" });
       assert.deepEqual(calls, ["interrupt", "Use the smaller fix.", "reply"]);
+      assert.include(steers[0]?.appContext?.[0]?.text, "Review the deployment diff.");
       const wrongSession = ProviderSessionId.make("session:wrong");
       assert.equal(
         (yield* Effect.exit(
@@ -481,12 +502,13 @@ it.effect("controls and replies read only their exact durable targets", () =>
     }).pipe(
       Effect.provide(
         Layer.merge(ProviderTurnControlService.layer, RuntimeRequestService.layer).pipe(
-          Layer.provide(
+          Layer.provideMerge(
             Layer.mergeAll(
               Layer.succeed(ProjectionStore.ProjectionStoreV2, store),
               layerSessions,
               layerEvents,
               McpAppModelContext.layerEmpty,
+              ServerSettings.layerTest(),
             ),
           ),
         ),

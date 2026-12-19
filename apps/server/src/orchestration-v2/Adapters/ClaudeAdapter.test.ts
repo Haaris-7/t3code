@@ -5050,7 +5050,10 @@ describe("ClaudeAdapter MCP apps, startup status & elicitations", () => {
         const sendWithNote = (note: string) =>
           Effect.gen(function* () {
             const turn = yield* h.startTurn("What did the app report?", {
-              appContext: [{ key: "mcp_app_item-1", text: note, updatedAt: noteSetAt }],
+              appContext: [
+                { key: "mcp_app_item-1", text: note, updatedAt: noteSetAt },
+                { key: "t3_captain", text: "Coordinate the release.", repeatOnStart: true },
+              ],
             });
             return { turn, text: lastOffered() };
           });
@@ -5069,6 +5072,7 @@ describe("ClaudeAdapter MCP apps, startup status & elicitations", () => {
         yield* h.finishTurn();
         const t2 = yield* sendWithNote("Created Jira issue PROJ-42");
         assert.notInclude(t2.text, "PROJ-42");
+        assert.include(t2.text, "<external_t3_captain>Coordinate the release.");
 
         yield* h.steerTurn(t2.turn, "Now?", {
           appContext: [{ key: "mcp_app_item-1", text: "Created Jira issue PROJ-42" }],

@@ -79,6 +79,7 @@ function makeExecutorLayer(input: {
     ),
     ProviderTurnControlService.layer.pipe(
       Layer.provide(McpAppModelContext.layer.pipe(Layer.provide(layerDatabase))),
+      Layer.provide(ServerSettings.layerTest()),
       Layer.provide(baseRuntime),
     ),
     Layer.succeed(

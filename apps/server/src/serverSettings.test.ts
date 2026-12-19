@@ -11,6 +11,7 @@ import {
   SecretProviderId,
   ServerSettings,
   ServerSettingsPatch,
+  ThreadId,
   UsageLimitSourceConfig,
   UsageLimitSourceId,
   type SettingsSecretValue,
@@ -193,6 +194,42 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
       }),
     ).pipe(Effect.provide(layerServerSettings())),
   );
+
+  it.effect("persists and broadcasts Captain profile changes and removal", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const service = yield* ServerSettingsModule.ServerSettingsService;
+        const config = yield* ServerConfig.ServerConfig;
+        const fs = yield* FileSystem.FileSystem;
+        const profile = {
+          threadId: ThreadId.make("captain-release"),
+          name: "Release Captain",
+          avatar: "🧭",
+          mission: "Coordinate the next release.",
+          memory: "The migration is ready to verify.",
+          isolation: "worktree",
+          maxWorkers: 3,
+          enabled: true,
+        } as const;
+
+        assert.deepEqual((yield* service.getSettings).captains, []);
+        const changes = yield* service.subscribeChanges;
+        yield* service.updateSettings(yield* decodeServerSettingsPatch({ captains: [profile] }));
+        assert.deepEqual(Option.getOrThrow(yield* Stream.runHead(changes)).captains, [profile]);
+        yield* service.updateSettings({ captains: [{ ...profile, enabled: false }] });
+        const saved = yield* decodeServerSettingsJson(
+          yield* fs.readFileString(config.settingsPath),
+        );
+        assert.deepEqual(saved.captains, [{ ...profile, enabled: false }]);
+        yield* service.updateSettings({ captains: [] });
+        const removed = yield* decodeServerSettingsJson(
+          yield* fs.readFileString(config.settingsPath),
+        );
+        assert.deepEqual(removed.captains, []);
+      }),
+    ).pipe(Effect.provide(layerServerSettings())),
+  );
+
   it.effect("migrates saved token delivery to paragraph buffering without resetting settings", () =>
     Effect.gen(function* () {
       const config = yield* ServerConfig.ServerConfig;

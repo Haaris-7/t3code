@@ -3708,9 +3708,13 @@ const claudeAppContextDigests = (appContext: ClaudeAppContext): ReadonlyMap<stri
 const unseenClaudeAppContext = (
   appContext: ClaudeAppContext,
   seen: ReadonlyMap<string, string> | undefined,
+  starting = false,
 ): ClaudeAppContext => {
   const digests = claudeAppContextDigests(appContext);
-  return appContext.filter((entry) => seen?.get(entry.key) !== digests.get(entry.key));
+  return appContext.filter(
+    (entry) =>
+      (starting && entry.repeatOnStart === true) || seen?.get(entry.key) !== digests.get(entry.key),
+  );
 };
 
 // MCP app notes are app-written, so they go as quoted user input like Codex's untrusted context.
@@ -16024,7 +16028,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
                       Effect.map((message) => {
                         const withContext = withClaudeAppContext(
                           message,
-                          unseenClaudeAppContext(appContext, delivered),
+                          unseenClaudeAppContext(appContext, delivered, true),
                           pdfReservation,
                         );
                         appContextSent = withContext !== message;
@@ -17483,6 +17487,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
               ),
           ),
           resumeTurn: (input) => startTurn(ProviderAdapter.resumeTurnInput(input)),
+          supportsAppContext: true,
           startTurn,
           compactThread: (turnInput) =>
             startTurn({

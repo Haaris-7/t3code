@@ -213,9 +213,12 @@ function unsentAcpAppContext(
   appContext: ProviderAdapter.ProviderAdapterTurnInput["appContext"],
   seen: ReadonlyMap<string, string> | undefined,
   isNativeSlashCommand: boolean,
+  starting = false,
 ): ReadonlyArray<AcpAppContextEntry> {
   if (isNativeSlashCommand || appContext === undefined || appContext.length === 0) return [];
-  return appContext.filter((entry) => seen?.get(entry.key) !== entry.text);
+  return appContext.filter(
+    (entry) => (starting && entry.repeatOnStart === true) || seen?.get(entry.key) !== entry.text,
+  );
 }
 
 function mergeAcpAppContext(
@@ -12423,6 +12426,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
             turnInput.appContext,
             deliveredContext,
             isNativeSlashCommand,
+            true,
           );
           const text = t3AcpPromptWithInstructions({
             prompt: messageText,
@@ -13994,6 +13998,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                 ),
               ),
           ),
+          supportsAppContext: true,
           startTurn,
           ...(compactsContext
             ? {

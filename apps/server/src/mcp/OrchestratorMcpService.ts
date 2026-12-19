@@ -103,6 +103,12 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
 import * as ProviderAdapterRegistry from "../orchestration-v2/ProviderAdapterRegistry.ts";
+import * as KeyedLock from "@t3tools/shared/KeyedLock";
+import {
+  activeCaptain,
+  CAPTAIN_ACTIVE_WORKER_STATUSES,
+  captainWorkerLimitProblem,
+} from "../orchestration-v2/captainContext.ts";
 import {
   SUBAGENT_RESULT_TURN_ITEM_TYPES,
   subagentResultForRun,
@@ -1606,6 +1612,7 @@ const make = Effect.gen(function* () {
   const gitDriver = yield* GitVcsDriver.GitVcsDriver;
   const serverSettings = yield* ServerSettings.ServerSettingsService;
   const remoteDelegation = yield* RemoteDelegation.RemoteDelegation;
+  const delegationLocks = yield* KeyedLock.make<ThreadId>();
 
   const requireProject = (projectId: ProjectId) =>
     projects.getById(projectId).pipe(
@@ -3336,12 +3343,47 @@ const make = Effect.gen(function* () {
       if (input.target !== undefined && environmentId !== undefined) {
         yield* requireCapability(callerScope);
         const scope = yield* requireThreadScope(callerScope, "delegate_task");
-        // The task's child runs as an ordinary thread there; this thread keeps the task.
-        const { taskId } = yield* remoteDelegation.delegate(scope, {
-          ...input,
-          ...(title === undefined ? {} : { title }),
-          target: { ...input.target, environmentId },
-        });
+        const target = { ...input.target, environmentId };
+        const key = yield* requestKey(input.clientRequestId);
+        const { taskId } = yield* delegationLocks.withLock(
+          scope.thread.threadId,
+          Effect.gen(function* () {
+            const settings = yield* serverSettings.getSettings.pipe(
+              Effect.mapError(() =>
+                failure("orchestration_error", "Unable to read server settings."),
+              ),
+            );
+            const captain = activeCaptain(settings, scope.thread.threadId);
+            if (
+              captain !== undefined &&
+              !(yield* threadManagement.hasReceipt(
+                RemoteDelegation.remoteDelegationCommandId(scope, key),
+              ))
+            ) {
+              if (input.isolation !== undefined && input.isolation !== captain.isolation) {
+                return yield* failure(
+                  "invalid_request",
+                  `Captain workers require isolation "${captain.isolation}".`,
+                );
+              }
+              const { subagents } = yield* loadThreadRecords(scope.thread.threadId, ["subagents"], {
+                subagentStatuses: CAPTAIN_ACTIVE_WORKER_STATUSES,
+              });
+              const workerLimitProblem = captainWorkerLimitProblem(captain, subagents);
+              if (workerLimitProblem !== undefined) {
+                return yield* failure("invalid_request", workerLimitProblem);
+              }
+            }
+            const isolation = input.isolation ?? captain?.isolation;
+            return yield* remoteDelegation.delegate(scope, {
+              ...input,
+              clientRequestId: key,
+              ...(title === undefined ? {} : { title }),
+              ...(isolation === undefined ? {} : { isolation }),
+              target,
+            });
+          }),
+        );
         return yield* input.mode === "wait"
           ? awaitTask(scope, taskId, taskId, input.timeoutMs)
           : readTask(scope, taskId, false, true);
@@ -3377,6 +3419,10 @@ const make = Effect.gen(function* () {
         operation: "delegate-task",
       });
       const isRetryOfAcceptedDelegation = yield* threadManagement.hasReceipt(commandId);
+      const settings = yield* serverSettings.getSettings.pipe(
+        Effect.mapError(() => failure("orchestration_error", "Unable to read server settings.")),
+      );
+      const isolation = input.isolation ?? activeCaptain(settings, parent.thread.id)?.isolation;
       const target = yield* resolveTargetRechecking({
         parent,
         target: input.target,
@@ -3417,7 +3463,7 @@ const make = Effect.gen(function* () {
           : { repositories };
       });
       if (
-        input.isolation === "worktree" &&
+        isolation === "worktree" &&
         !isRetryOfAcceptedDelegation &&
         (yield* threadLaunch.isNonGitProject(parent.thread.projectId))
       ) {
@@ -3429,7 +3475,7 @@ const make = Effect.gen(function* () {
           baseRef: parent.thread.branch ?? "HEAD",
           ...repositories,
         };
-      } else if (input.isolation === "worktree" && !isRetryOfAcceptedDelegation) {
+      } else if (isolation === "worktree" && !isRetryOfAcceptedDelegation) {
         const project = yield* requireProject(parent.thread.projectId);
         const base = yield* gitDriver
           .resolveCommit({
@@ -3484,26 +3530,29 @@ const make = Effect.gen(function* () {
           // ThreadManagementService.dispatch is the chokepoint for this command
           // type's own enablement check, using the same command id and its
           // receipt-replay exemption, so no separate assert runs here.
-          const result = yield* threadManagement
-            .dispatch({
-              type: "delegated_task.request",
-              createdBy: "agent",
-              creationSource: "mcp",
-              commandId,
-              parentThreadId: scope.thread.threadId,
-              parentRunId: parentRun.id,
-              parentNodeId,
-              task: taskPrompt(input),
-              ...(title === undefined ? {} : { title }),
-              modelSelection: target.modelSelection,
-              runtimeMode,
-              interactionMode,
-              ...(workspaceStrategy === undefined ? {} : { workspaceStrategy }),
-              // Async delegations wake the parent on every child terminal; wait
-              // delegations deliver through the blocking tool call until `awaitTask`
-              // gives up the wait (timeout, cancelled call) and upgrades the wake.
-              completionWake: input.mode === "wait" ? "settled_only" : "always",
-            })
+          const result = yield* delegationLocks
+            .withLock(
+              scope.thread.threadId,
+              threadManagement.dispatch({
+                type: "delegated_task.request",
+                createdBy: "agent",
+                creationSource: "mcp",
+                commandId,
+                parentThreadId: scope.thread.threadId,
+                parentRunId: parentRun.id,
+                parentNodeId,
+                task: taskPrompt(input),
+                ...(title === undefined ? {} : { title }),
+                modelSelection: target.modelSelection,
+                runtimeMode,
+                interactionMode,
+                ...(workspaceStrategy === undefined ? {} : { workspaceStrategy }),
+                // Async delegations wake the parent on every child terminal; wait
+                // delegations deliver through the blocking tool call until `awaitTask`
+                // gives up the wait (timeout, cancelled call) and upgrades the wake.
+                completionWake: input.mode === "wait" ? "settled_only" : "always",
+              }),
+            )
             .pipe(
               Effect.mapError((error) =>
                 error._tag === "ThreadManagementProviderInstanceDisabledError"
