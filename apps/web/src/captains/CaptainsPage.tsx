@@ -37,6 +37,7 @@ import {
 } from "../components/ui/combobox";
 import { canPromoteThread } from "./useThreadCaptain";
 import { Button } from "../components/ui/button";
+import { SharedTooltipTrigger } from "../components/ui/shared-tooltip";
 import { SidebarInset } from "../components/ui/sidebar";
 import {
   Select,
@@ -225,17 +226,25 @@ function Roster({ environmentId, online }: { environmentId: EnvironmentId; onlin
               </nav>
               {picker}
               {canEdit && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  aria-label={gt`New Captain`}
-                  onClick={() => create(avatarIds[profiles.length % avatarIds.length] ?? "atlas")}
+                <SharedTooltipTrigger
+                  label={gt`New Captain`}
+                  side="bottom"
+                  render={
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      aria-label={gt`New Captain`}
+                      onClick={() =>
+                        create(avatarIds[profiles.length % avatarIds.length] ?? "atlas")
+                      }
+                    />
+                  }
                 >
                   <PlusIcon />
-                  <span className="hidden @sm:inline">
+                  <span className="hidden @xl:inline">
                     <T>New Captain</T>
                   </span>
-                </Button>
+                </SharedTooltipTrigger>
               )}
             </div>
             <CaptainStation
@@ -343,40 +352,46 @@ function CaptainTab({
   const gt = useGT();
   const draft = useThreadHasUnsentDraft(scopeThreadRef(environmentId, profile.threadId));
   return (
-    <button
-      type="button"
-      aria-pressed={selected}
-      ref={
-        selected
-          ? (node) => {
-              node?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    <SharedTooltipTrigger
+      label={profile.name}
+      side="bottom"
+      render={
+        <button
+          type="button"
+          aria-pressed={selected}
+          ref={
+            selected
+              ? (node) => {
+                  node?.scrollIntoView({ block: "nearest", inline: "nearest" });
+                }
+              : undefined
+          }
+          onKeyDown={(event) => {
+            const current = event.currentTarget;
+            const next =
+              event.key === "ArrowRight"
+                ? current.nextElementSibling
+                : event.key === "ArrowLeft"
+                  ? current.previousElementSibling
+                  : event.key === "Home"
+                    ? current.parentElement?.firstElementChild
+                    : event.key === "End"
+                      ? current.parentElement?.lastElementChild
+                      : null;
+            if (next instanceof HTMLButtonElement) {
+              event.preventDefault();
+              next.focus();
             }
-          : undefined
+          }}
+          className={cn(
+            "group flex shrink-0 cursor-pointer items-center gap-2 rounded-xl px-2 py-2 text-sm font-medium transition-colors hover:bg-accent focus-visible:ring-inset focus-visible:ring-2 focus-visible:ring-ring @xl:px-3",
+            selected
+              ? "bg-accent text-foreground ring-inset ring-1 ring-border"
+              : "text-muted-foreground hover:text-foreground",
+          )}
+          onClick={onSelect}
+        />
       }
-      onKeyDown={(event) => {
-        const current = event.currentTarget;
-        const next =
-          event.key === "ArrowRight"
-            ? current.nextElementSibling
-            : event.key === "ArrowLeft"
-              ? current.previousElementSibling
-              : event.key === "Home"
-                ? current.parentElement?.firstElementChild
-                : event.key === "End"
-                  ? current.parentElement?.lastElementChild
-                  : null;
-        if (next instanceof HTMLButtonElement) {
-          event.preventDefault();
-          next.focus();
-        }
-      }}
-      className={cn(
-        "group flex shrink-0 cursor-pointer items-center gap-2 rounded-xl px-2 py-2 text-sm font-medium transition-colors hover:bg-accent focus-visible:ring-inset focus-visible:ring-2 focus-visible:ring-ring @md:px-3",
-        selected
-          ? "bg-accent text-foreground ring-inset ring-1 ring-border"
-          : "text-muted-foreground hover:text-foreground",
-      )}
-      onClick={onSelect}
     >
       <span className="relative flex motion-safe:transition-transform motion-safe:group-hover:-translate-y-0.5">
         <CaptainAvatar avatar={profile.avatar} size={28} />
@@ -399,7 +414,7 @@ function CaptainTab({
       ) : (
         draft && <PencilLineIcon aria-label={gt`Draft`} className="size-3.5" />
       )}
-    </button>
+    </SharedTooltipTrigger>
   );
 }
 

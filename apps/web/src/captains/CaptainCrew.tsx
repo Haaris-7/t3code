@@ -346,7 +346,7 @@ function CrewMember({
             <span className="grid min-w-0 flex-1 items-baseline gap-y-0.5 @md/crew:grid-cols-[minmax(0,1fr)_auto] @md/crew:gap-x-3">
               <span
                 id={titleId}
-                className="truncate text-sm font-semibold"
+                className="line-clamp-2 text-sm font-semibold wrap-anywhere @md/crew:block @md/crew:truncate"
                 dir={textDirection(title)}
               >
                 {title}
