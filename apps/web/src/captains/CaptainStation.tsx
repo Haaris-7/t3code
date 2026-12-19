@@ -7,7 +7,7 @@ import {
 } from "@t3tools/contracts";
 import { Link } from "@tanstack/react-router";
 import * as DateTime from "effect/DateTime";
-import { T, msg, useGT, useMessages } from "gt-react";
+import { T, useGT } from "gt-react";
 import {
   ArrowUpRightIcon,
   BrainIcon,
@@ -16,7 +16,6 @@ import {
   CircleCheckIcon,
   ClockIcon,
   FolderIcon,
-  ForwardIcon,
   GitBranchIcon,
   MessagesSquareIcon,
   PencilIcon,
@@ -26,9 +25,9 @@ import {
 import { useState } from "react";
 import { useOpenThreadFamily } from "../components/ThreadRouteView";
 import { CaptainCrew } from "./CaptainCrew";
-import ChatMarkdown from "../components/ChatMarkdown";
+import { CaptainBriefing } from "./CaptainBriefing";
 import { Button } from "../components/ui/button";
-import { Menu, MenuTrigger, MenuPopup, MenuItem } from "../components/ui/menu";
+import { CaptainMemory } from "./CaptainMemory";
 import { toastManager } from "../components/ui/toast";
 import { requestConfirmDialog } from "../confirmDialog";
 import { cn } from "../lib/utils";
@@ -52,21 +51,6 @@ const working = (thread: Shell) =>
     thread.status === "queued" ||
     thread.runningSubagentCount,
   );
-const time = (date: Date) =>
-  date.toLocaleString(undefined, {
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
-
-function briefingPreview(text: string) {
-  const first = text.split(/\n\s*\n/).find((paragraph) => paragraph.length > 70);
-  if (first && first.length < 520) return first;
-  const excerpt = text.slice(0, 510);
-  const boundary = excerpt.lastIndexOf(". ");
-  return boundary > 100 ? excerpt.slice(0, boundary + 1) : excerpt.replace(/\s+\S*$/, "") + "…";
-}
 
 function Status({ thread }: { thread: Shell }) {
   const gt = useGT();
@@ -111,7 +95,6 @@ export function CaptainStation({
   onRemove,
 }: StationProps) {
   const gt = useGT();
-  const m = useMessages();
   const { threadId, name } = profile;
   const ref = scopeThreadRef(environmentId, threadId);
   const family = useThreadRelationshipShells(ref);
@@ -145,15 +128,8 @@ export function CaptainStation({
 
   useOpenThreadFamily(ref, true);
   const projection = useThreadProjection(ref)?.projection;
-  const latest =
-    projection?.messages.findLast(
-      (message) =>
-        message.text.trim() &&
-        (message.role === "assistant" ||
-          (message.role === "user" && (message.createdBy === "user" || message.scheduledTaskId))),
-    ) ?? captain?.latestVisibleMessage;
+  const [memoryAddition, setMemoryAddition] = useState<string | null>(null);
   const plan = projection?.plans.findLast((item) => item.kind === "todo_list");
-  const [expanded, setExpanded] = useState<string | null>(null);
   const needs = captain ? [captain, ...crew].filter(needsInput) : [];
   async function run(action: () => Promise<void>) {
     if (busy) return false;
@@ -265,57 +241,17 @@ export function CaptainStation({
                     {captain.lastError || gt`This run failed. Open the thread for details.`}
                   </p>
                 )}
-                {latest ? (
-                  <div className="mb-5">
-                    <div className="mb-2 flex items-center gap-2 text-xs text-muted-foreground">
-                      <strong className="truncate text-foreground">
-                        {latest.role === "user" ? gt`Last request` : name}
-                      </strong>
-                      {time(DateTime.toDate(latest.updatedAt))}
-                      {canOperate && latest.role === "assistant" && recipients.length > 0 && (
-                        <div className="ml-auto">
-                          <Menu>
-                            <MenuTrigger render={<Button size="compact" variant="ghost-muted" />}>
-                              <ForwardIcon />
-                              {m(msg({ context: "submenu, move or share the thread" })`Hand off`)}
-                            </MenuTrigger>
-                            <MenuPopup align="end">
-                              {recipients.map((recipient) => (
-                                <MenuItem
-                                  key={recipient.threadId}
-                                  onClick={() => handOff(recipient, latest.text)}
-                                >
-                                  <CaptainAvatar avatar={recipient.avatar} size={22} />
-                                  {recipient.name}
-                                </MenuItem>
-                              ))}
-                            </MenuPopup>
-                          </Menu>
-                        </div>
-                      )}
-                    </div>
-                    <div className="max-h-80 overflow-auto text-sm leading-relaxed wrap-anywhere">
-                      <ChatMarkdown
-                        text={
-                          expanded === latest.id || latest.text.length <= 520
-                            ? latest.text
-                            : briefingPreview(latest.text)
-                        }
-                        cwd={captain.worktreePath ?? project?.workspaceRoot}
-                        threadRef={ref}
-                        parseRawHtml={false}
-                      />
-                    </div>
-                    {latest.text.length > 520 && (
-                      <Button
-                        size="compact"
-                        variant="ghost-muted"
-                        onClick={() => setExpanded(expanded === latest.id ? null : latest.id)}
-                      >
-                        {expanded === latest.id ? gt`Show less` : gt`Read full briefing`}
-                      </Button>
-                    )}
-                  </div>
+                {captain.latestVisibleMessage || projection?.messages.length ? (
+                  <CaptainBriefing
+                    messages={projection?.messages ?? []}
+                    fallback={captain.latestVisibleMessage}
+                    threadRef={ref}
+                    name={name}
+                    cwd={captain.worktreePath ?? project?.workspaceRoot}
+                    recipients={canOperate ? recipients : []}
+                    handOff={handOff}
+                    remember={canEdit ? setMemoryAddition : null}
+                  />
                 ) : (
                   <p className="mb-4 text-sm leading-relaxed text-muted-foreground">
                     {working(captain)
@@ -407,7 +343,7 @@ export function CaptainStation({
                   variant="ghost-muted"
                   size="icon-xs"
                   aria-label={gt`Edit memory`}
-                  onClick={onEdit}
+                  onClick={() => setMemoryAddition("")}
                 >
                   <PencilIcon />
                 </Button>
@@ -468,6 +404,22 @@ export function CaptainStation({
           )}
         </aside>
       </div>
+      {memoryAddition !== null && (
+        <CaptainMemory
+          profile={profile}
+          addition={memoryAddition}
+          busy={busy}
+          canEdit={canEdit}
+          onClose={() => setMemoryAddition(null)}
+          onSave={async (memory) => {
+            if (!canEdit) return;
+            if (await run(() => actions.save(environmentId, { ...profile, memory }))) {
+              setMemoryAddition(null);
+              toastManager.add({ type: "success", title: gt`Memory updated` });
+            }
+          }}
+        />
+      )}
     </>
   );
 }
