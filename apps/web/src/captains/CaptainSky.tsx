@@ -85,6 +85,7 @@ export function CaptainSky({ avatar }: { avatar: string }) {
       <path fill={sky[5]} d="M0 52h540v34H0z" />
       <path fill={sky[6]} d="M0 60h540v26H0z" />
       <path
+        className="@max-md:translate-x-[62px] @max-md:-translate-y-[7px]"
         fill={lights.moon}
         d="M436 18h10v2h4v3h3v4h2v10h-2v4h-3v3h-4v2h-10v-2h-4v-3h-3v-4h-2V27h2v-4h3v-3h4z"
       />
