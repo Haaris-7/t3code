@@ -206,6 +206,16 @@ function Roster({ environmentId }: { environmentId: EnvironmentId }) {
             <CaptainStation
               key={selected.threadId}
               profile={selected}
+              recipients={profiles.filter((profile) => profile.enabled && profile !== selected)}
+              handOff={(recipient, text) => {
+                const id = recipient.threadId;
+                const quotation = `From ${selected.name}:\n> ${text.replaceAll("\n", "\n> ")}\n\n`;
+                setDrafts((previous) => ({
+                  ...previous,
+                  [id]: [previous[id], quotation].filter(Boolean).join("\n\n"),
+                }));
+                select(id);
+              }}
               draft={drafts[selected.threadId] ?? ""}
               setDraft={(value) =>
                 setDrafts((previous) => ({ ...previous, [selected.threadId]: value }))

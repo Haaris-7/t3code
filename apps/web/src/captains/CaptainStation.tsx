@@ -7,7 +7,7 @@ import {
 } from "@t3tools/contracts";
 import { Link } from "@tanstack/react-router";
 import * as DateTime from "effect/DateTime";
-import { T, useGT, useMessages } from "gt-react";
+import { T, msg, useGT, useMessages } from "gt-react";
 import {
   ArrowUpIcon,
   ArrowUpRightIcon,
@@ -18,6 +18,7 @@ import {
   CircleCheckIcon,
   ClockIcon,
   FolderIcon,
+  ForwardIcon,
   GitBranchIcon,
   MessagesSquareIcon,
   NetworkIcon,
@@ -50,6 +51,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "../components/ui/select";
+import { Menu, MenuTrigger, MenuPopup, MenuItem } from "../components/ui/menu";
 import { Textarea } from "../components/ui/textarea";
 import { toastManager } from "../components/ui/toast";
 import { requestConfirmDialog } from "../confirmDialog";
@@ -114,6 +116,8 @@ function Status({ thread }: { thread: Shell }) {
 type StationProps = {
   environmentId: EnvironmentId;
   profile: CaptainProfile;
+  recipients: readonly CaptainProfile[];
+  handOff: (recipient: CaptainProfile, text: string) => void;
   canEdit: boolean;
   canOperate: boolean;
   onEdit: () => void;
@@ -125,6 +129,8 @@ type StationProps = {
 export function CaptainStation({
   environmentId,
   profile,
+  recipients,
+  handOff,
   canEdit,
   canOperate,
   onEdit,
@@ -324,6 +330,27 @@ export function CaptainStation({
                         {latest.role === "user" ? gt`Last request` : name}
                       </strong>
                       {time(DateTime.toDate(latest.updatedAt))}
+                      {canOperate && latest.role === "assistant" && recipients.length > 0 && (
+                        <div className="ml-auto">
+                          <Menu>
+                            <MenuTrigger render={<Button size="compact" variant="ghost-muted" />}>
+                              <ForwardIcon />
+                              {m(msg({ context: "submenu, move or share the thread" })`Hand off`)}
+                            </MenuTrigger>
+                            <MenuPopup align="end">
+                              {recipients.map((recipient) => (
+                                <MenuItem
+                                  key={recipient.threadId}
+                                  onClick={() => handOff(recipient, latest.text)}
+                                >
+                                  <CaptainAvatar avatar={recipient.avatar} size={22} />
+                                  {recipient.name}
+                                </MenuItem>
+                              ))}
+                            </MenuPopup>
+                          </Menu>
+                        </div>
+                      )}
                     </div>
                     <div className="max-h-80 overflow-auto text-sm leading-relaxed wrap-anywhere">
                       <ChatMarkdown

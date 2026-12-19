@@ -16,6 +16,8 @@ A Captain can use [native delegation](./subagents.md) when the selected provider
 
 Read the latest update in **Briefing** and open a crew member for the full report. **Needs you** links to pending requests and plans. The latest task list appears when the provider reports one.
 
+Choose **Hand off** on a reply to quote it in another Captain’s draft on the same environment. Review the text, add instructions and send when ready. The recipient keeps its own history and permissions. Switching Captains keeps drafts while the workspace stays open.
+
 ## Remember decisions and schedule check-ins
 
 Edit **Memory** to keep project conventions and decisions available on future turns. Notes and role instructions live in the environment's settings and are supplied to the provider. Treat them as shared configuration. Keep secrets out of them.
