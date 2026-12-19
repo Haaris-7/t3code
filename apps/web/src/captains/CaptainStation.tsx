@@ -9,7 +9,6 @@ import { Link } from "@tanstack/react-router";
 import * as DateTime from "effect/DateTime";
 import { T, msg, useGT, useMessages } from "gt-react";
 import {
-  ArrowUpIcon,
   ArrowUpRightIcon,
   BrainIcon,
   CalendarClockIcon,
@@ -21,16 +20,14 @@ import {
   ForwardIcon,
   GitBranchIcon,
   MessagesSquareIcon,
-  NetworkIcon,
   PencilIcon,
   PauseIcon,
   PlayIcon,
   PlusIcon,
-  RadioIcon,
   SlidersHorizontalIcon,
   UsersIcon,
 } from "lucide-react";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { useOpenThreadFamily } from "../components/ThreadRouteView";
 import { threadRelationshipStatusLabel } from "../components/chat/ThreadRelationshipIcon";
 import ChatMarkdown from "../components/ChatMarkdown";
@@ -63,6 +60,7 @@ import {
   useThreadProjection,
 } from "../state/entities";
 import { serverEnvironment } from "../state/server";
+import { CaptainComposer } from "./CaptainComposer";
 import { CaptainAvatar } from "./CaptainAvatar";
 import lookout from "./lookout.svg";
 import { useCaptainActions, useCaptainSchedules } from "./useCaptainActions";
@@ -122,8 +120,6 @@ type StationProps = {
   canOperate: boolean;
   onEdit: () => void;
   onRemove: () => void;
-  draft: string;
-  setDraft: (value: string) => void;
 };
 
 export function CaptainStation({
@@ -135,8 +131,6 @@ export function CaptainStation({
   canOperate,
   onEdit,
   onRemove,
-  draft,
-  setDraft,
 }: StationProps) {
   const gt = useGT();
   const m = useMessages();
@@ -179,7 +173,6 @@ export function CaptainStation({
 
   const [scheduling, setScheduling] = useState(false);
   const [showAll, setShowAll] = useState(false);
-  const composer = useRef<HTMLTextAreaElement>(null);
   useOpenThreadFamily(ref, true);
   const projection = useThreadProjection(ref)?.projection;
   const latest =
@@ -201,10 +194,11 @@ export function CaptainStation({
   const [expanded, setExpanded] = useState<string | null>(null);
   const needs = captain ? [captain, ...crew].filter(needsInput) : [];
   async function run(action: () => Promise<void>) {
-    if (busy) return;
+    if (busy) return false;
     setBusy(true);
     try {
       await action();
+      return true;
     } catch (error) {
       toastManager.add({
         type: "error",
@@ -212,21 +206,11 @@ export function CaptainStation({
         description:
           error instanceof Error ? error.message : gt`Check your connection and try again.`,
       });
+      return false;
+    } finally {
+      setBusy(false);
     }
-    setBusy(false);
   }
-  function send() {
-    if (!canOperate || !draft.trim() || !profile.enabled || !captain) return;
-    void run(async () => {
-      await actions.send(environmentId, threadId, draft);
-      setDraft("");
-    });
-  }
-  function suggest(message: string) {
-    setDraft(message);
-    composer.current?.focus();
-  }
-  const ask = gt`Message ${{ name }}`;
   const edit = (
     <Button size="sm" variant="outline" disabled={busy} onClick={onEdit}>
       <SlidersHorizontalIcon />
@@ -384,68 +368,13 @@ export function CaptainStation({
                   </p>
                 )}
                 {profile.enabled && canOperate && (
-                  <div className="rounded-2xl border bg-card shadow-xs transition-shadow focus-within:ring-inset focus-within:ring-2 focus-within:ring-ring/40">
-                    <textarea
-                      ref={composer}
-                      rows={3}
-                      value={draft}
-                      disabled={busy}
-                      onChange={(e) => setDraft(e.target.value)}
-                      aria-label={ask}
-                      placeholder={ask + "…"}
-                      className="block w-full resize-y rounded-t-2xl bg-transparent px-4 pt-3 text-base outline-none placeholder:text-muted-foreground sm:text-sm"
-                      onKeyDown={(event) => {
-                        if (
-                          event.key === "Enter" &&
-                          !event.shiftKey &&
-                          !event.nativeEvent.isComposing &&
-                          !window.matchMedia("(pointer: coarse)").matches
-                        ) {
-                          event.preventDefault();
-                          send();
-                        }
-                      }}
-                    />
-                    <div className="flex items-center gap-1 p-2">
-                      {!draft && (
-                        <>
-                          <Button
-                            variant="ghost-muted"
-                            size="compact"
-                            onClick={() =>
-                              suggest(
-                                gt`Give me a concise digest of progress, decisions you need from me and next steps. Check worker reports first.`,
-                              )
-                            }
-                          >
-                            <RadioIcon />
-                            <T>Get digest</T>
-                          </Button>
-                          <Button
-                            variant="ghost-muted"
-                            size="compact"
-                            onClick={() =>
-                              suggest(
-                                gt`Break this goal into independent assignments. Delegate them to your crew, then verify the combined result and report back. Goal: `,
-                              )
-                            }
-                          >
-                            <NetworkIcon />
-                            <T>Delegate</T>
-                          </Button>
-                        </>
-                      )}
-                      <div className="ml-auto" />
-                      <Button
-                        size="icon-sm-pill"
-                        disabled={busy || !draft.trim()}
-                        aria-label={gt`Send message`}
-                        onClick={send}
-                      >
-                        <ArrowUpIcon />
-                      </Button>
-                    </div>
-                  </div>
+                  <CaptainComposer
+                    threadRef={ref}
+                    name={name}
+                    busy={busy}
+                    queue={Boolean(captain.activeRunId || captain.status === "queued")}
+                    onSend={(text) => run(() => actions.send(environmentId, threadId, text))}
+                  />
                 )}
                 {!profile.enabled && (
                   <p className="text-sm text-muted-foreground">

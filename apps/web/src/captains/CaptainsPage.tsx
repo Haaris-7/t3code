@@ -1,3 +1,5 @@
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { readComposerDraftPrompt, useComposerDraftStore } from "../composerDraftStore";
 import { useAtomValue } from "@effect/atom-react";
 import {
   AuthOrchestrationOperateScope,
@@ -104,7 +106,6 @@ function Roster({ environmentId }: { environmentId: EnvironmentId }) {
   const navigate = useNavigate();
   const search = useSearch({ from: "/_chat/captains" });
   const profiles = useCaptainProfiles(environmentId);
-  const [drafts, setDrafts] = useState<Record<string, string>>({});
   const projects = useProjects().filter((project) => project.environmentId === environmentId);
   const threads = useDestinationThreadShells(true).filter(
     (thread) => thread.environmentId === environmentId,
@@ -209,17 +210,15 @@ function Roster({ environmentId }: { environmentId: EnvironmentId }) {
               recipients={profiles.filter((profile) => profile.enabled && profile !== selected)}
               handOff={(recipient, text) => {
                 const id = recipient.threadId;
-                const quotation = `From ${selected.name}:\n> ${text.replaceAll("\n", "\n> ")}\n\n`;
-                setDrafts((previous) => ({
-                  ...previous,
-                  [id]: [previous[id], quotation].filter(Boolean).join("\n\n"),
-                }));
+                const target = scopeThreadRef(environmentId, id);
+                const from = gt`From ${{ name: selected.name }}`;
+                const quotation = `${from}\n> ${text.replaceAll("\n", "\n> ")}\n\n`;
+                const prompt = [readComposerDraftPrompt(target), quotation]
+                  .filter(Boolean)
+                  .join("\n\n");
+                useComposerDraftStore.getState().setPrompt(target, prompt);
                 select(id);
               }}
-              draft={drafts[selected.threadId] ?? ""}
-              setDraft={(value) =>
-                setDrafts((previous) => ({ ...previous, [selected.threadId]: value }))
-              }
               environmentId={environmentId}
               canEdit={canEdit}
               canOperate={canOperate}
