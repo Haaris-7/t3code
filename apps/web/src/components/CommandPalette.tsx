@@ -54,7 +54,6 @@ import {
   type DesktopWslState,
   type EnvironmentId,
   type FilesystemBrowseResult,
-  isListedThreadLineage,
   SourceControlProviderKind,
   PRIMARY_LOCAL_ENVIRONMENT_ID,
   type Project,
@@ -112,7 +111,7 @@ import type { LegendListRef } from "@legendapp/list/react";
 import { useAtomValue } from "@effect/atom-react";
 
 import { CaptainAvatar } from "../captains/CaptainAvatar";
-import { useThreadCaptain } from "../captains/useThreadCaptain";
+import { canPromoteThread, useThreadCaptain } from "../captains/useThreadCaptain";
 import { type DraftId, useComposerDraftStore } from "../composerDraftStore";
 import { isDesktopLocalConnectionTarget } from "../connection/desktopLocal";
 import { useDesktopLocalBootstraps } from "../connection/useDesktopLocalBootstraps";
@@ -2187,12 +2186,7 @@ function OpenCommandPaletteDialog(props: {
   } else if (
     activeThread !== null &&
     activeThreadServerConfig !== undefined &&
-    activeThread.archivedAt === null &&
-    activeThread.deletedAt === null &&
-    activeThread.lineage.parentThreadId === null &&
-    isListedThreadLineage(activeThread.lineage) &&
-    activeThread.delegatedFrom == null &&
-    activeThread.workflowRun == null &&
+    canPromoteThread(activeThread) &&
     canWriteCaptainSettings &&
     canOperateCaptainThread &&
     environments.some(

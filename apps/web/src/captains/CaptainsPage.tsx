@@ -15,7 +15,7 @@ import {
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { T, useGT } from "gt-react";
 import {
-  ArrowUpRightIcon,
+  MessageSquarePlusIcon,
   ChevronRightIcon,
   FolderPlusIcon,
   OrbitIcon,
@@ -26,6 +26,16 @@ import {
 import { useState } from "react";
 import { openCommandPalette } from "../commandPaletteBus";
 import { WorkspacePageHeader } from "../components/WorkspacePageHeader";
+import {
+  Combobox,
+  ComboboxTrigger,
+  ComboboxPopup,
+  ComboboxSearchInput,
+  ComboboxList,
+  ComboboxItem,
+  ComboboxEmpty,
+} from "../components/ui/combobox";
+import { canPromoteThread } from "./useThreadCaptain";
 import { Button } from "../components/ui/button";
 import { SidebarInset } from "../components/ui/sidebar";
 import {
@@ -118,11 +128,9 @@ function Roster({ environmentId, online }: { environmentId: EnvironmentId; onlin
   const threads = useDestinationThreadShells(true).filter(
     (thread) => thread.environmentId === environmentId,
   );
+  const existing = new Set(profiles.map((profile) => profile.threadId));
   const promotable = threads.filter(
-    (thread) =>
-      !thread.archivedAt &&
-      !thread.lineage.parentThreadId &&
-      !profiles.some((profile) => profile.threadId === thread.id),
+    (thread) => !existing.has(thread.id) && canPromoteThread(thread),
   );
   const canWrite = useAtomValue(serverEnvironment.updateSettings.permissionAtom(environmentId));
   const hasOperateScope = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
@@ -134,7 +142,7 @@ function Roster({ environmentId, online }: { environmentId: EnvironmentId; onlin
   const selected =
     profiles.find((profile) => profile.threadId === (search.promote ?? search.id)) ?? profiles[0];
   const promote =
-    search.promote && !profiles.some((p) => p.threadId === search.promote)
+    search.promote && promotable.some((thread) => thread.id === search.promote)
       ? ThreadId.make(search.promote)
       : null;
   function select(id?: ThreadId, replace = false) {
@@ -162,6 +170,16 @@ function Roster({ environmentId, online }: { environmentId: EnvironmentId; onlin
       status.set(root, "active");
     }
   }
+  const picker = canEdit && promotable.length > 0 && (
+    <PromoteThread
+      threads={promotable}
+      projects={projects}
+      compact={!!selected}
+      onSelect={(id) =>
+        void navigate({ to: "/captains", search: { env: environmentId, promote: id } })
+      }
+    />
+  );
   const roles = [
     gt`Engineering lead`,
     gt`Pull request reviewer`,
@@ -205,6 +223,7 @@ function Roster({ environmentId, online }: { environmentId: EnvironmentId; onlin
                   />
                 ))}
               </nav>
+              {picker}
               {canEdit && (
                 <Button
                   variant="outline"
@@ -293,34 +312,7 @@ function Roster({ environmentId, online }: { environmentId: EnvironmentId; onlin
             )}
           </div>
         )}
-        {canEdit && promotable.length > 0 && (
-          <div
-            className={cn(
-              "mt-6 flex items-center gap-2",
-              selected ? "max-w-56" : "mx-auto max-w-[720px]",
-            )}
-          >
-            <Select
-              value={null}
-              onValueChange={(id: string | null) => {
-                if (id)
-                  void navigate({ to: "/captains", search: { env: environmentId, promote: id } });
-              }}
-            >
-              <SelectTrigger aria-label={gt`Promote a thread`}>
-                <ArrowUpRightIcon className="size-4" />
-                <SelectValue placeholder={gt`Promote a thread`} />
-              </SelectTrigger>
-              <SelectPopup>
-                {promotable.map((thread) => (
-                  <SelectItem key={thread.id} value={thread.id}>
-                    {thread.title}
-                  </SelectItem>
-                ))}
-              </SelectPopup>
-            </Select>
-          </div>
-        )}
+        {!selected && picker && <div className="mx-auto mt-5 max-w-[720px]">{picker}</div>}
       </div>
       {(editor || (canEdit && promote)) && (
         <CaptainEditor
@@ -408,5 +400,92 @@ function CaptainTab({
         draft && <PencilLineIcon aria-label={gt`Draft`} className="size-3.5" />
       )}
     </button>
+  );
+}
+
+function PromoteThread({
+  threads,
+  projects,
+  compact,
+  onSelect,
+}: {
+  threads: ReturnType<typeof useDestinationThreadShells>;
+  projects: ReturnType<typeof useProjects>;
+  compact: boolean;
+  onSelect: (id: ThreadId) => void;
+}) {
+  const gt = useGT();
+  const [query, setQuery] = useState("");
+  const [open, setOpen] = useState(false);
+  const names = new Map(projects.map((project) => [project.id, project.title]));
+  const term = query.trim().toLocaleLowerCase();
+  const rows = open
+    ? threads
+        .filter(
+          (thread) =>
+            !term ||
+            [thread.title, names.get(thread.projectId), thread.branch].some((value) =>
+              value?.toLocaleLowerCase().includes(term),
+            ),
+        )
+        .toSorted((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+        .slice(0, 50)
+    : [];
+  const ids = rows.map((row) => row.id);
+  return (
+    <Combobox
+      items={ids}
+      filteredItems={ids}
+      filter={null}
+      autoHighlight
+      value={null}
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (!next) setQuery("");
+      }}
+      onValueChange={(id) => {
+        if (id) {
+          setOpen(false);
+          setQuery("");
+          onSelect(id);
+        }
+      }}
+    >
+      <ComboboxTrigger
+        aria-label={gt`Promote a thread`}
+        render={<Button variant={compact ? "ghost-muted" : "outline"} size="sm" />}
+      >
+        <MessageSquarePlusIcon />
+        <span className={cn(compact && "hidden @3xl:inline")}>
+          <T>Promote a thread</T>
+        </span>
+      </ComboboxTrigger>
+      <ComboboxPopup align={compact ? "end" : "start"} className="w-80">
+        <ComboboxSearchInput
+          aria-label={gt`Search threads`}
+          placeholder={gt`Search by thread, project or branch`}
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+        />
+        <ComboboxEmpty>
+          <T>No threads found.</T>
+        </ComboboxEmpty>
+        <ComboboxList scrollAreaClassName="max-h-72">
+          {rows.map((thread, index) => (
+            <ComboboxItem key={thread.id} index={index} value={thread.id}>
+              <span className="min-w-0">
+                <span className="block truncate font-medium" dir="auto">
+                  {thread.title}
+                </span>
+                <span className="block truncate text-xs text-muted-foreground" dir="auto">
+                  {[names.get(thread.projectId), thread.branch].filter(Boolean).join(" · ")}
+                </span>
+              </span>
+            </ComboboxItem>
+          ))}
+        </ComboboxList>
+      </ComboboxPopup>
+    </Combobox>
   );
 }

@@ -1,3 +1,5 @@
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
+import { isListedThreadLineage } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 
@@ -40,4 +42,15 @@ export function useThreadCaptain(ref: ScopedThreadRef | null) {
     localProfiles.find((profile) => profile.threadId === parentThreadId) ??
     localProfiles.find((profile) => profile.threadId === rootThreadId);
   return profile ? { environmentId, profile, isOwnThread: false } : null;
+}
+
+export function canPromoteThread(thread: EnvironmentThreadShell) {
+  return (
+    thread.archivedAt === null &&
+    thread.deletedAt === null &&
+    thread.lineage.parentThreadId === null &&
+    isListedThreadLineage(thread.lineage) &&
+    thread.delegatedFrom == null &&
+    thread.workflowRun == null
+  );
 }
