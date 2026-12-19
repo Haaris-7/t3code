@@ -1,27 +1,23 @@
-<p align="center">
-  <a href="https://t3.codes">
-    <img src="./assets/prod/t3-black-web-icon-192x192.png" width="80" height="80" alt="T3 Code logo" />
-  </a>
-</p>
+# Lookout
 
-<h1 align="center">T3 Code</h1>
+An unofficial fork of [T3 Code](https://github.com/pingdotgg/t3code) for coordinating coding agents. Lookout is independent of T3 Tools, Inc.
 
-<p align="center">The open-source control plane for coding agents.</p>
+Open **Captains** in the sidebar to give a thread a standing brief and memory, assign work to a crew, track decisions, and schedule check-ins. [Read the Captain guide](./docs/user/captains.md).
 
-<p align="center">
-  <a href="https://t3.codes/download"><strong>Download</strong></a> ·
-  <a href="https://apps.apple.com/us/app/t3-code-remote-claude-more/id6787819824">iOS</a> ·
-  <a href="https://play.google.com/store/apps/details?id=com.t3tools.t3code">Android</a> ·
-  <a href="https://app.t3.codes">Web</a> ·
-  <a href="./docs/README.md">Docs</a> ·
-  <a href="https://discord.gg/jn4EGJjrvv">Discord</a>
-</p>
+## Run this branch
 
-<p align="center">
-  <a href="https://t3.codes">
-    <img src="./.github/readme/hero.webp" width="100%" alt="T3 Code on desktop with a finished Claude thread, next to the phone app asking to approve a command from Codex" />
-  </a>
-</p>
+Install [Vite+](https://viteplus.dev/guide/) and run the matching web client and server from this checkout.
+
+```sh
+vp i
+vp run dev --home-dir "$HOME/.lookout-dev" --no-seed
+```
+
+Open the pairing URL from the terminal. This uses separate data from an existing T3 installation. Select a provider and review its permission mode before sending a goal.
+
+The following documentation describes the upstream project. Official downloads do not include Lookout's features.
+
+## Upstream project
 
 T3 Code runs the coding agents on your machine and gives them one fast interface. Start a thread at your desk, then approve the next step from your phone.
 
