@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   atomCommandFailureMessage,
   createEnvironmentRpcCommand,
@@ -9,6 +10,7 @@ import {
 import {
   CaptainProfile,
   clampManagedRuntimeMode,
+  CommandId,
   DEFAULT_PROVIDER_INTERACTION_MODE,
   EnvironmentAuthorizationError,
   requiredScopesForServerSettingsPatch,
@@ -16,6 +18,7 @@ import {
   type EnvironmentId,
   type ModelSelection,
   type ProjectId,
+  type RunId,
   type RuntimeMode,
   type ScheduledTask,
   type ScheduledTaskId,
@@ -27,16 +30,25 @@ import * as Equal from "effect/Equal";
 import * as Schema from "effect/Schema";
 import { msg, useMessages } from "gt-react";
 
+import { useComposerDraftStore } from "../composerDraftStore";
 import { connectionAtomRuntime } from "../connection/runtime";
-import { newMessageId, newThreadId } from "../lib/utils";
+import { newMessageId, newThreadId, randomUUID } from "../lib/utils";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { readEnvironmentThreadsWithFamily, readThreadShell } from "../state/entities";
+import { orchestrationEnvironment } from "../state/orchestration";
 import { useEnvironmentQueryData } from "../state/query";
 import { serverEnvironment } from "../state/server";
 import { readEnvironmentScope } from "../state/session";
-import { threadEnvironment } from "../state/threads";
+import { environmentThreadDetails, threadEnvironment } from "../state/threads";
 import { useAtomCommand } from "../state/use-atom-command";
 import { useOrchestrationCommand } from "../state/use-orchestration-command";
+import {
+  captainCanSteerText,
+  captainDraftHasPendingContext,
+  captainDraftNeedsThread,
+  captainSendBlockReason,
+  captainTurnControls,
+} from "./captainTurnControls";
 
 const getSettings = createEnvironmentRpcCommand(connectionAtomRuntime, {
   label: "web:captains:get-settings",
@@ -205,6 +217,9 @@ export function useCaptainActions() {
   const createThread = useOrchestrationCommand(threadEnvironment.create, { reportFailure: false });
   const deleteThread = useOrchestrationCommand(threadEnvironment.delete, { reportFailure: false });
   const startTurn = useOrchestrationCommand(threadEnvironment.startTurn, { reportFailure: false });
+  const dispatchTurn = useOrchestrationCommand(orchestrationEnvironment.v2.dispatchCommand, {
+    reportFailure: false,
+  });
   function requireProfileWriteAccess(environmentId: EnvironmentId, threadId: ThreadId) {
     const denied = requiredScopesForServerSettingsPatch({ removeCaptain: threadId }).find(
       (scope) => !readEnvironmentScope(environmentId, scope),
@@ -223,6 +238,80 @@ export function useCaptainActions() {
       throw new Error(m(msg("The Captain thread could not be found.")));
     }
     return thread;
+  }
+
+  function readLiveProjection(ref: ReturnType<typeof scopeThreadRef>) {
+    return appAtomRegistry.get(environmentThreadDetails.statusAtom(ref)) === "live"
+      ? (appAtomRegistry.get(environmentThreadDetails.quietThreadAtom(ref))?.projection ?? null)
+      : null;
+  }
+
+  async function sendMessage(
+    environmentId: EnvironmentId,
+    threadId: ThreadId,
+    text: string,
+    steerRunId?: RunId,
+  ) {
+    const message = text.trim();
+    if (message.length === 0) throw new Error(m(msg("Enter a message to send.")));
+    const ref = scopeThreadRef(environmentId, threadId);
+    const currentThread = await requireThread(environmentId, threadId);
+    const thread = "source" in currentThread ? currentThread.source : currentThread;
+    const policy = appAtomRegistry.get(
+      serverEnvironment.configValueAtom(environmentId),
+    )?.managedPolicy;
+    const blocked = captainSendBlockReason(thread, policy, m);
+    if (blocked) throw new Error(blocked);
+    if (captainDraftHasPendingContext(ref)) {
+      throw new Error(m(msg("Open the thread to finish adding context before sending.")));
+    }
+    const draft = useComposerDraftStore.getState().getComposerDraft(ref);
+    if (draft && captainDraftNeedsThread(draft, thread)) {
+      throw new Error(m(msg("Open the thread to send this draft with its context and settings.")));
+    }
+    if (steerRunId !== undefined) {
+      if (
+        !captainCanSteerText(message) ||
+        captainTurnControls(thread, readLiveProjection(ref), policy).steerRunId !== steerRunId
+      ) {
+        throw new Error(m(msg("This turn can no longer be steered. You can queue the message.")));
+      }
+    }
+
+    const messageId = newMessageId();
+    const result =
+      steerRunId === undefined
+        ? await startTurn({
+            environmentId,
+            input: {
+              threadId,
+              message: { messageId, role: "user", text: message, attachments: [] },
+              runtimeMode: thread.runtimeMode,
+              interactionMode: thread.interactionMode,
+              dispatchMode: "queue",
+            },
+          })
+        : await dispatchTurn({
+            environmentId,
+            input: {
+              type: "message.dispatch",
+              commandId: CommandId.make(randomUUID()),
+              createdBy: "user",
+              creationSource: "web",
+              threadId,
+              messageId,
+              text: message,
+              attachments: [],
+              dispatchMode: { type: "steer_active", targetRunId: steerRunId },
+            },
+          });
+    if (result._tag === "Failure") {
+      throw new Error(
+        isAtomCommandOutcomeUnknown(result)
+          ? m(msg("Could not confirm the message was sent. Check the thread before sending again."))
+          : atomCommandFailureMessage(result, m),
+      );
+    }
   }
 
   async function persistProfile(
@@ -332,22 +421,28 @@ export function useCaptainActions() {
       await persistProfile(environmentId, threadId, null);
     },
 
-    async send(environmentId: EnvironmentId, threadId: ThreadId, text: string): Promise<void> {
-      const message = text.trim();
-      if (message.length === 0) throw new Error(m(msg("Enter a message to send.")));
-      const thread = await requireThread(environmentId, threadId);
-      valueOrThrow(
-        await startTurn({
-          environmentId,
-          input: {
-            threadId,
-            message: { messageId: newMessageId(), role: "user", text: message, attachments: [] },
-            runtimeMode: thread.runtimeMode,
-            interactionMode: thread.interactionMode,
-            dispatchMode: "queue",
-          },
-        }),
-      );
+    send: sendMessage,
+
+    async stop(environmentId: EnvironmentId, threadId: ThreadId, runId: RunId): Promise<void> {
+      const ref = scopeThreadRef(environmentId, threadId);
+      const thread = readThreadShell(ref)?.source;
+      if (
+        !thread ||
+        captainTurnControls(thread, readLiveProjection(ref), undefined).stopRunId !== runId
+      ) {
+        throw new Error(m(msg("This turn is no longer available to stop.")));
+      }
+      const result = await dispatchTurn({
+        environmentId,
+        input: { type: "run.interrupt", commandId: CommandId.make(randomUUID()), threadId, runId },
+      });
+      if (result._tag === "Failure") {
+        throw new Error(
+          isAtomCommandOutcomeUnknown(result)
+            ? m(msg("Could not confirm the turn stopped. Check the thread for its current status."))
+            : atomCommandFailureMessage(result, m),
+        );
+      }
     },
   };
 }

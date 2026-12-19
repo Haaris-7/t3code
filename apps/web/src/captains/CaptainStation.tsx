@@ -267,8 +267,11 @@ export function CaptainStation({
                     name={name}
                     peers={recipients}
                     busy={busy}
-                    queue={Boolean(captain.activeRunId || captain.status === "queued")}
-                    onSend={(text) => run(() => actions.send(environmentId, threadId, text))}
+                    thread={captain}
+                    onStop={(runId) => run(() => actions.stop(environmentId, threadId, runId))}
+                    onSend={(text, steerRunId) =>
+                      run(() => actions.send(environmentId, threadId, text, steerRunId))
+                    }
                   />
                 )}
                 {!profile.enabled && (

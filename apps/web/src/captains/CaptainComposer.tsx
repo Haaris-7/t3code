@@ -1,4 +1,9 @@
-import type { CaptainProfile, ScopedThreadRef } from "@t3tools/contracts";
+import type {
+  CaptainProfile,
+  OrchestrationV2ThreadShell,
+  RunId,
+  ScopedThreadRef,
+} from "@t3tools/contracts";
 import { Link } from "@tanstack/react-router";
 import { T, useGT, useMessages } from "gt-react";
 import {
@@ -10,53 +15,63 @@ import {
   NetworkIcon,
   PaperclipIcon,
   RadioIcon,
+  CornerUpRightIcon,
+  SquareIcon,
 } from "lucide-react";
 import { useRef, useState } from "react";
 import { getComposerPromptLengthValidationMessage } from "../components/chat/composerSubmission";
 import { CaptainAvatar } from "./CaptainAvatar";
 import { Button } from "../components/ui/button";
+import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../components/ui/menu";
+import { useComposerDraftStore, useComposerThreadDraft } from "../composerDraftStore";
+import { useQuietThreadProjection, useThreadStatus } from "../state/entities";
+import { useManagedPolicy } from "../state/managedPolicy";
 import {
-  composerDraftHasNonPromptContent,
-  readComposerDraftPrompt,
-  useComposerDraftStore,
-  useComposerThreadDraft,
-} from "../composerDraftStore";
+  captainCanSteerText,
+  captainDraftHasPendingContext,
+  captainDraftNeedsThread,
+  captainSendBlockReason,
+  captainTurnControls,
+} from "./captainTurnControls";
 
 export function CaptainComposer({
   threadRef,
   peers,
   name,
   busy,
-  queue,
+  thread,
   onSend,
+  onStop,
 }: {
   threadRef: ScopedThreadRef;
   peers: readonly CaptainProfile[];
   name: string;
   busy: boolean;
-  queue: boolean;
-  onSend: (text: string) => Promise<boolean>;
+  thread: OrchestrationV2ThreadShell;
+  onSend: (text: string, steerRunId?: RunId) => Promise<boolean>;
+  onStop: (runId: RunId) => Promise<boolean>;
 }) {
   const gt = useGT();
   const m = useMessages();
   const [plainText, setPlainText] = useState(false);
+  const [stoppedRunId, setStoppedRunId] = useState<RunId | null>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
+  const inFlight = useRef(false);
   const draft = useComposerThreadDraft(threadRef);
   const setPrompt = useComposerDraftStore((store) => store.setPrompt);
+  const projection = useQuietThreadProjection(threadRef)?.projection ?? null;
+  const threadStatus = useThreadStatus(threadRef);
+  const policy = useManagedPolicy(threadRef.environmentId);
+  const { queue, steerRunId, stopRunId } = captainTurnControls(
+    thread,
+    threadStatus === "live" ? projection : null,
+    policy,
+  );
   const ask = gt`Message ${{ name }}`;
   const sendLabel = queue ? gt`Queue message` : gt`Send message`;
-  if (composerDraftHasNonPromptContent(draft)) {
-    return (
-      <Link
-        to="/$environmentId/$threadId"
-        params={threadRef}
-        className="flex items-center gap-2 rounded-xl border bg-card p-4 text-sm font-medium hover:bg-muted focus-visible:ring-inset focus-visible:ring-2 focus-visible:ring-ring"
-      >
-        <PaperclipIcon className="size-4 shrink-0" />
-        <T>Continue in the thread to include your attached context.</T>
-      </Link>
-    );
-  }
+  const needsThread = captainDraftNeedsThread(draft, thread);
+  const blocked = captainSendBlockReason(thread, policy, m);
+  const stopping = stopRunId !== null && stoppedRunId === stopRunId;
   const text = draft.prompt;
   const from = text.split("\n", 1)[0] ?? "";
   const split = text.indexOf("\n\n");
@@ -72,18 +87,72 @@ export function CaptainComposer({
   const quote = sender ? text.slice(0, split + 2) : "";
   const instruction = text.slice(quote.length);
   const invalid = text.length > 0 ? getComposerPromptLengthValidationMessage(text, m) : null;
-  const canSend = !invalid && !busy && !!instruction.trim();
+  const canSend = !needsThread && !blocked && !invalid && !busy && !!instruction.trim();
+  const canSteer = canSend && !stopping && captainCanSteerText(text);
   function suggest(prompt: string) {
     setPrompt(threadRef, prompt);
     composer.current?.focus();
   }
-  async function send() {
-    if (!canSend || readComposerDraftPrompt(threadRef) !== text) return;
-    if (!(await onSend(text))) return;
-    if (readComposerDraftPrompt(threadRef) === text) {
-      setPrompt(threadRef, "");
+  async function send(targetRunId?: RunId) {
+    const store = useComposerDraftStore.getState();
+    if (
+      !canSend ||
+      (targetRunId !== undefined && (!canSteer || targetRunId !== steerRunId)) ||
+      inFlight.current ||
+      store.getComposerDraft(threadRef) !== draft
+    ) {
+      return;
+    }
+    inFlight.current = true;
+    const sent = await onSend(text, targetRunId);
+    inFlight.current = false;
+    if (
+      sent &&
+      store.getComposerDraft(threadRef) === draft &&
+      !captainDraftHasPendingContext(threadRef)
+    ) {
+      store.clearComposerContent(threadRef);
       setPlainText(false);
     }
+  }
+
+  async function stop() {
+    if (stopRunId === null || busy || stopping || inFlight.current) return;
+    inFlight.current = true;
+    setStoppedRunId(stopRunId);
+    const stopped = await onStop(stopRunId);
+    inFlight.current = false;
+    if (!stopped) setStoppedRunId(null);
+  }
+
+  const stopButton = stopRunId !== null && (
+    <Button
+      variant="ghost-destructive"
+      size="sm-multiline"
+      className="max-w-full"
+      disabled={busy || stopping}
+      aria-label={stopping ? gt`Stopping…` : gt`Stop current turn`}
+      aria-busy={stopping || undefined}
+      onClick={() => void stop()}
+    >
+      <SquareIcon fill="currentColor" className="size-3" />
+      <span className="wrap-anywhere">{stopping ? gt`Stopping…` : gt`Stop turn`}</span>
+    </Button>
+  );
+  if (needsThread) {
+    return (
+      <div className="flex flex-wrap items-center justify-end gap-2 rounded-xl border bg-card p-2">
+        <Link
+          to="/$environmentId/$threadId"
+          params={threadRef}
+          className="flex min-w-0 grow basis-40 items-center gap-2 rounded-lg px-2 py-2 text-sm font-medium wrap-anywhere hover:bg-muted focus-visible:ring-inset focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <PaperclipIcon className="size-4 shrink-0" />
+          <T>Open the thread to send this draft with its context and settings.</T>
+        </Link>
+        {stopButton}
+      </div>
+    );
   }
   return (
     <div className="rounded-2xl border border-input bg-card shadow-xs transition-[border-color,box-shadow] focus-within:border-ring/70 focus-within:ring-inset focus-within:ring-2 focus-within:ring-ring/15">
@@ -150,19 +219,24 @@ export function CaptainComposer({
             event.repeat
           )
             return;
-          if (window.matchMedia("(pointer: coarse)").matches && !event.metaKey && !event.ctrlKey)
+          if (
+            event.currentTarget.ownerDocument.defaultView?.matchMedia("(pointer: coarse)")
+              .matches &&
+            !event.metaKey &&
+            !event.ctrlKey
+          )
             return;
           event.preventDefault();
           void send();
         }}
       />
-      {invalid && (
+      {(blocked ?? invalid) && (
         <p role="alert" className="px-4 pt-2 text-sm text-destructive">
-          {invalid}
+          {blocked ?? invalid}
         </p>
       )}
-      <div className="flex items-end gap-1 p-2">
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1">
+      <div className="flex flex-wrap items-end gap-x-2 gap-y-1 p-2">
+        <div className="flex min-w-0 flex-auto flex-wrap items-center gap-1">
           {!text.trim() ? (
             <>
               <Button
@@ -203,22 +277,47 @@ export function CaptainComposer({
             </Link>
           )}
         </div>
-        <Button
-          size={queue ? "sm-pill" : "icon-sm-pill"}
-          disabled={!canSend}
-          aria-label={sendLabel}
-          title={sendLabel}
-          onClick={() => void send()}
-        >
-          {queue ? (
-            <>
-              <ListEndIcon />
-              <T>Queue</T>
-            </>
-          ) : (
-            <ArrowUpIcon />
+        <div className="ml-auto flex w-fit max-w-full flex-wrap items-center justify-end gap-1 pointer-coarse:gap-2">
+          {stopButton}
+          <Button
+            size={queue ? "sm-multiline" : "icon-sm-pill"}
+            className="max-w-full"
+            disabled={!canSend}
+            aria-label={sendLabel}
+            title={sendLabel}
+            onClick={() => void send()}
+          >
+            {queue ? (
+              <>
+                <ListEndIcon />
+                <span className="wrap-anywhere">
+                  <T>Queue</T>
+                </span>
+              </>
+            ) : (
+              <ArrowUpIcon />
+            )}
+          </Button>
+          {steerRunId !== null && !stopping && !blocked && (
+            <Menu>
+              <MenuTrigger
+                render={<Button size="icon" variant="ghost-muted" />}
+                aria-label={gt`More send options`}
+                disabled={!canSteer}
+              >
+                <ChevronDownIcon />
+              </MenuTrigger>
+              <MenuPopup align="end" side="top">
+                <MenuItem onClick={() => void send(steerRunId)}>
+                  <CornerUpRightIcon />
+                  <span className="whitespace-normal wrap-anywhere">
+                    <T>Steer now</T>
+                  </span>
+                </MenuItem>
+              </MenuPopup>
+            </Menu>
           )}
-        </Button>
+        </div>
       </div>
     </div>
   );

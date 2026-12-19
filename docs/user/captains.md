@@ -10,7 +10,7 @@ To keep an existing conversation, open it and run **Make this thread a Captain**
 
 ## Work with a crew
 
-Send a goal in the briefing area. **Get digest** and **Delegate** put editable prompts in the message box. Sending while the Captain is busy queues the message. Open the full thread for live steering, attachments, approvals, diffs, terminal access and model changes. Select the portrait in the thread header to return.
+Send a goal in the briefing area. **Get digest** and **Delegate** put editable prompts in the message box. While a Captain is working, **Queue** saves a message for the next turn. Choose **Steer now** to redirect a supported running turn, or **Stop turn** to interrupt it. A queued message can start as soon as that turn ends. Open the full thread for attachments, approvals, diffs, terminal access and model changes. Select the portrait in the thread header to return.
 
 A Captain can use [native delegation](./subagents.md) when the selected provider has access to T3 tools. The worker limit applies to new T3 delegations from that Captain. It does not stop existing work, limit provider-internal agents or cap total cost. Use separate worktrees for independent changes in the same Git repository. Shared workers see the same files.
 
