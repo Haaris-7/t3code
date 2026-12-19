@@ -4,9 +4,9 @@ A Captain is a regular T3 thread with a standing brief, editable memory and a cr
 
 ## Start a Captain
 
-Open **Captains** in the sidebar or run **Open Captains** in the command palette. Choose the environment where you want the work to run. Pick a role, then choose a project, model and permission mode. Under **Advanced**, set the worker limit, choose a shared checkout or separate Git worktrees, and write any notes you want the Captain to remember. Creating a Captain starts no model work until you send a message or schedule one.
+Open **Captains** in the sidebar or run **Open Captains** in the command palette. Choose the environment where you want the work to run. Pick a template or **Write my own**, then choose a project, model and permission mode. Changing the portrait leaves the instructions alone. Under **Memory and worker settings**, set the worker limit, choose a shared checkout or separate Git worktrees, and write any notes you want the Captain to remember. Creating a Captain starts no model work until you send a message or schedule one.
 
-To keep an existing conversation, open it and run **Make this thread a Captain** from the command palette. Promotion keeps the project, history, model and permissions. You can also pick **Promote a thread** in the workspace.
+To keep an existing conversation, open it and run **Make this thread a Captain** from the command palette. Promotion keeps the project, history, model and permissions. You can also choose **Promote a thread** in the workspace and search by title, project or branch. To go back to a Captain later, search for its name in the command palette.
 
 ## Work with a crew
 
@@ -14,15 +14,19 @@ Send a goal in the briefing area. **Get digest** and **Delegate** put editable p
 
 A Captain can use [native delegation](./subagents.md) when the selected provider has access to T3 tools. The worker limit applies to new T3 delegations from that Captain. It does not stop existing work, limit provider-internal agents or cap total cost. Use separate worktrees for independent changes in the same Git repository. Shared workers see the same files.
 
-Read the latest update in **Briefing** and open a crew member for the full report. **Needs you** links to pending requests and plans. The latest task list appears when the provider reports one.
+Use the arrows in **Briefing** to revisit earlier updates. Select **Latest** to catch up. Expand a crew member to read or copy the report, or open its thread to see how it got there. Larger crews have search and status filters. **Needs you** links to pending requests and plans. The latest task list appears when the provider reports one.
 
-Choose **Hand off** on a reply to quote it in another Captain’s draft on the same environment. Review the text, add instructions and send when ready. The recipient keeps its own history and permissions. Switching Captains keeps drafts while the workspace stays open.
+Choose **Hand off** on a reply to quote it in another Captain’s draft on the same environment. Expand the quote to review it, then write what the recipient should do. The handoff keeps existing draft text and waits for you to send. The recipient keeps its own history and permissions.
+
+The briefing and the full thread share a draft. Open the thread to attach files or add other context. If a draft already has attachments, finish it in the thread so they are included.
 
 ## Remember decisions and schedule check-ins
 
-Edit **Memory** to keep project conventions and decisions available on future turns. Notes and role instructions live in the environment's settings and are supplied to the provider. Treat them as shared configuration. Keep secrets out of them.
+Edit **Memory** to keep project conventions and decisions available on future turns. To remember part of a reply, open the update menu, choose **Add to memory**, then trim the text and save. Notes and role instructions live in the environment's settings and are supplied to the provider. Treat them as shared configuration. Keep secrets out of them.
 
-Use **Schedules** to send a prompt daily or on weekdays in the server’s time zone. The server must be running. Select a check-in to change it in Scheduled tasks, or pause it from the workspace.
+Under **Schedules**, add a name and a prompt, choose a time and select the days to run. The time you enter uses the server’s time zone. The next run appears in your local time. Keep the server running for scheduled messages to go out.
+
+You can edit, pause and resume check-ins here. Editing a paused check-in keeps it paused. Select its title to open the full task settings.
 
 **Disable role** leaves the conversation open and turns off the saved instructions for subsequent turns. **Remove** also erases the profile and memory. Both leave existing schedules and workers in place. Pause check-ins separately to stop recurring requests. Deleting the thread cleans up its profile and bound schedules.
 
