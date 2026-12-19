@@ -1,4 +1,4 @@
-import { useAtomValue } from "@effect/atom-react";
+import { CaptainSchedules } from "./CaptainSchedules";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   type CaptainProfile,
@@ -11,7 +11,6 @@ import { T, msg, useGT, useMessages } from "gt-react";
 import {
   ArrowUpRightIcon,
   BrainIcon,
-  CalendarClockIcon,
   ChevronRightIcon,
   CircleAlertIcon,
   CircleCheckIcon,
@@ -21,9 +20,6 @@ import {
   GitBranchIcon,
   MessagesSquareIcon,
   PencilIcon,
-  PauseIcon,
-  PlayIcon,
-  PlusIcon,
   SlidersHorizontalIcon,
   UsersIcon,
 } from "lucide-react";
@@ -32,24 +28,7 @@ import { useOpenThreadFamily } from "../components/ThreadRouteView";
 import { CaptainCrew } from "./CaptainCrew";
 import ChatMarkdown from "../components/ChatMarkdown";
 import { Button } from "../components/ui/button";
-import {
-  Dialog,
-  DialogHeader,
-  DialogTitle,
-  DialogPanel,
-  DialogPopup,
-  DialogFooter,
-  DialogDescription,
-} from "../components/ui/dialog";
-import {
-  Select,
-  SelectItem,
-  SelectPopup,
-  SelectTrigger,
-  SelectValue,
-} from "../components/ui/select";
 import { Menu, MenuTrigger, MenuPopup, MenuItem } from "../components/ui/menu";
-import { Textarea } from "../components/ui/textarea";
 import { toastManager } from "../components/ui/toast";
 import { requestConfirmDialog } from "../confirmDialog";
 import { cn } from "../lib/utils";
@@ -59,7 +38,6 @@ import {
   useThreadRelationshipShells,
   useThreadProjection,
 } from "../state/entities";
-import { serverEnvironment } from "../state/server";
 import { CaptainComposer } from "./CaptainComposer";
 import { CaptainAvatar } from "./CaptainAvatar";
 import { CaptainSky } from "./CaptainSky";
@@ -162,16 +140,9 @@ export function CaptainStation({
     (item) => item.environmentId === environmentId && item.id === captain?.projectId,
   );
   const tasks = useCaptainSchedules(environmentId).filter((item) => item.threadId === threadId);
-  const canSchedule = useAtomValue(
-    serverEnvironment.upsertScheduledTask.permissionAtom(environmentId),
-  );
-  const canToggle = useAtomValue(
-    serverEnvironment.setScheduledTaskEnabled.permissionAtom(environmentId),
-  );
   const actions = useCaptainActions();
   const [busy, setBusy] = useState(false);
 
-  const [scheduling, setScheduling] = useState(false);
   useOpenThreadFamily(ref, true);
   const projection = useThreadProjection(ref)?.projection;
   const latest =
@@ -446,60 +417,11 @@ export function CaptainStation({
               {profile.memory || gt`Add rules or context to carry into every turn.`}
             </p>
           </section>
-          <section className="py-4">
-            <div className="flex items-center gap-2">
-              <CalendarClockIcon className="size-4 text-muted-foreground" />
-              <h3 className="flex-1 font-semibold">
-                <T>Schedules</T>
-              </h3>
-              {canSchedule && captain && profile.enabled && (
-                <Button
-                  variant="ghost-muted"
-                  size="icon-xs"
-                  aria-label={gt`Add schedule`}
-                  onClick={() => setScheduling(true)}
-                >
-                  <PlusIcon />
-                </Button>
-              )}
-            </div>
-            {tasks.length === 0 ? (
-              <p className="mt-2 text-sm text-muted-foreground">
-                <T>No recurring check-ins.</T>
-              </p>
-            ) : (
-              tasks.map((task) => (
-                <div key={task.id} className="mt-3 flex items-start gap-1">
-                  <Link
-                    to="/settings/scheduled-tasks"
-                    search={{ environmentId, taskId: task.id }}
-                    className="min-w-0 flex-1 rounded-md text-sm hover:underline"
-                  >
-                    <span className="line-clamp-2 wrap-anywhere">{task.prompt}</span>
-                    <span className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
-                      <ClockIcon className="size-3" />
-                      {task.enabled
-                        ? task.nextRunAt
-                          ? time(new Date(task.nextRunAt))
-                          : gt`Scheduled`
-                        : gt`Paused`}
-                    </span>
-                  </Link>
-                  {canToggle && (
-                    <Button
-                      aria-label={task.enabled ? gt`Pause schedule` : gt`Resume schedule`}
-                      variant="ghost-muted"
-                      disabled={busy}
-                      size="icon-xs"
-                      onClick={() => void run(() => actions.toggleSchedule(environmentId, task))}
-                    >
-                      {task.enabled ? <PauseIcon /> : <PlayIcon />}
-                    </Button>
-                  )}
-                </div>
-              ))
-            )}
-          </section>
+          <CaptainSchedules
+            environmentId={environmentId}
+            profile={profile}
+            canOperate={canOperate && !!captain}
+          />
           {canEdit && (
             <div className="flex flex-wrap items-center gap-1 pt-3">
               <Button
@@ -546,112 +468,6 @@ export function CaptainStation({
           )}
         </aside>
       </div>
-      {scheduling && (
-        <ScheduleDialog
-          busy={busy}
-          onClose={() => setScheduling(false)}
-          onCreate={(prompt, hour, weekdays) =>
-            void run(async () => {
-              await actions.schedule(environmentId, threadId, prompt, hour, weekdays);
-              setScheduling(false);
-              toastManager.add({ title: gt`Check-in scheduled`, type: "success" });
-            })
-          }
-        />
-      )}
     </>
-  );
-}
-
-function ScheduleDialog({
-  busy,
-  onClose,
-  onCreate,
-}: {
-  busy: boolean;
-  onClose: () => void;
-  onCreate: (prompt: string, hour: number, weekdays: boolean) => void;
-}) {
-  const gt = useGT();
-  const [prompt, setPrompt] = useState(
-    gt`Check the crew's progress and summarize what changed, what needs my attention and what comes next.`,
-  );
-  const [hour, setHour] = useState(9);
-  const [days, setDays] = useState("weekdays");
-  return (
-    <Dialog
-      open
-      onOpenChange={(open) => {
-        if (!open && !busy) onClose();
-      }}
-    >
-      <DialogPopup>
-        <DialogHeader>
-          <DialogTitle>
-            <T>Schedule a check-in</T>
-          </DialogTitle>
-          <DialogDescription>
-            <T>Send a recurring message to this thread using the server’s time zone.</T>
-          </DialogDescription>
-        </DialogHeader>
-        <DialogPanel>
-          <Textarea
-            aria-label={gt`Scheduled message`}
-            value={prompt}
-            rows={4}
-            onChange={(e) => setPrompt(e.target.value)}
-          />
-          <div className="flex gap-3">
-            <Select
-              value={days}
-              onValueChange={(value) => {
-                if (value) setDays(value);
-              }}
-            >
-              <SelectTrigger aria-label={gt`Repeat`}>
-                <SelectValue>{days === "weekdays" ? gt`Weekdays` : gt`Every day`}</SelectValue>
-              </SelectTrigger>
-              <SelectPopup>
-                <SelectItem value="weekdays">
-                  <T>Weekdays</T>
-                </SelectItem>
-                <SelectItem value="daily">
-                  <T>Every day</T>
-                </SelectItem>
-              </SelectPopup>
-            </Select>
-            <Select
-              value={hour}
-              onValueChange={(value) => {
-                if (value !== null) setHour(value);
-              }}
-            >
-              <SelectTrigger aria-label={gt`Hour`}>
-                <SelectValue>{String(hour).padStart(2, "0")}:00</SelectValue>
-              </SelectTrigger>
-              <SelectPopup>
-                {Array.from({ length: 24 }, (_, i) => (
-                  <SelectItem key={i} value={i}>
-                    {String(i).padStart(2, "0")}:00
-                  </SelectItem>
-                ))}
-              </SelectPopup>
-            </Select>
-          </div>
-        </DialogPanel>
-        <DialogFooter>
-          <Button variant="outline" disabled={busy} onClick={onClose}>
-            <T>Cancel</T>
-          </Button>
-          <Button
-            disabled={busy || !prompt.trim()}
-            onClick={() => onCreate(prompt, hour, days === "weekdays")}
-          >
-            <CircleCheckIcon />
-            <T>Schedule</T>
-          </Button>
-        </DialogFooter>
-      </DialogPopup>
-    </Dialog>
   );
 }

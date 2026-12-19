@@ -18,6 +18,8 @@ import {
   type ProjectId,
   type RuntimeMode,
   type ScheduledTask,
+  type ScheduledTaskId,
+  type ScheduledTaskUpsertInput,
   type ServerConfig,
   type ThreadId,
 } from "@t3tools/contracts";
@@ -75,13 +77,15 @@ export function useCaptainSchedules(environmentId: EnvironmentId | null): readon
   return data.tasks.filter((task) => task.threadId !== null && threadIds.has(task.threadId));
 }
 
-export function useCaptainActions() {
+export type CaptainCheckInSchedule = Extract<ScheduledTask["schedule"], { type: "fixed_time" }>;
+export interface CaptainScheduleChanges {
+  readonly title?: string;
+  readonly prompt?: string;
+  readonly schedule?: CaptainCheckInSchedule;
+}
+
+export function useCaptainScheduleActions() {
   const m = useMessages();
-  const readSettings = useAtomCommand(getSettings, { reportFailure: false });
-  const updateSettings = useAtomCommand(serverEnvironment.updateSettings, { reportFailure: false });
-  const createThread = useOrchestrationCommand(threadEnvironment.create, { reportFailure: false });
-  const deleteThread = useOrchestrationCommand(threadEnvironment.delete, { reportFailure: false });
-  const startTurn = useOrchestrationCommand(threadEnvironment.startTurn, { reportFailure: false });
   const toggleTask = useAtomCommand(serverEnvironment.setScheduledTaskEnabled, {
     reportFailure: false,
   });
@@ -89,6 +93,118 @@ export function useCaptainActions() {
     reportFailure: false,
   });
 
+  function readTask(environmentId: EnvironmentId, id: ScheduledTaskId) {
+    const tasks = appAtomRegistry.get(
+      serverEnvironment.scheduledTasksLive({ environmentId, input: {} }),
+    );
+    if (tasks._tag !== "Success") {
+      throw new Error(m(msg("Wait for schedules to load before changing them.")));
+    }
+    return tasks.value.tasks.find((task) => task.id === id);
+  }
+
+  function requireEnabledCaptain(environmentId: EnvironmentId, threadId: ThreadId) {
+    const config = appAtomRegistry.get(serverEnvironment.configValueAtom(environmentId));
+    if (
+      !config?.settings.captains?.some(
+        (profile) => profile.threadId === threadId && profile.enabled,
+      )
+    ) {
+      throw new Error(m(msg("Enable the Captain role before saving or resuming a schedule.")));
+    }
+    return config;
+  }
+
+  return {
+    async setEnabled(
+      environmentId: EnvironmentId,
+      threadId: ThreadId,
+      id: ScheduledTaskId,
+      enabled: boolean,
+    ) {
+      if (enabled) requireEnabledCaptain(environmentId, threadId);
+      const existing = readTask(environmentId, id);
+      if (existing?.threadId !== threadId) {
+        throw new Error(m(msg("This task no longer belongs to the Captain thread.")));
+      }
+      if (enabled === existing.enabled) return;
+      valueOrThrow(await toggleTask({ environmentId, input: { id, enabled } }));
+    },
+    async save(
+      environmentId: EnvironmentId,
+      threadId: ThreadId,
+      id: ScheduledTaskId,
+      changes: CaptainScheduleChanges,
+      editing: boolean,
+    ) {
+      const config = requireEnabledCaptain(environmentId, threadId);
+      const existing = readTask(environmentId, id);
+      if (
+        (editing || existing !== undefined) &&
+        (existing?.threadId !== threadId || existing.schedule.type !== "fixed_time")
+      ) {
+        throw new Error(m(msg("This check-in changed. Reopen it from the schedule list.")));
+      }
+      const title = changes.title?.trim() ?? existing?.title;
+      const prompt = changes.prompt?.trim() ?? existing?.prompt;
+      const schedule = changes.schedule ?? existing?.schedule;
+      if (!title || !prompt || schedule?.type !== "fixed_time") {
+        throw new Error(m(msg("Enter a name, message, and time for the check-in.")));
+      }
+      let input: ScheduledTaskUpsertInput;
+      if (existing !== undefined) {
+        input = {
+          id,
+          requireExisting: true,
+          title,
+          prompt,
+          enabled: existing.enabled,
+          schedule,
+          projectId: existing.projectId,
+          workspaceStrategy: existing.workspaceStrategy,
+          modelSelection: existing.modelSelection,
+          runtimeMode: existing.runtimeMode,
+          interactionMode: existing.interactionMode,
+          creationSource: existing.creationSource,
+        };
+      } else {
+        const thread = await findThread(environmentId, threadId);
+        if (!thread || thread.deletedAt !== null) {
+          throw new Error(m(msg("The Captain thread could not be found.")));
+        }
+        input = {
+          id,
+          title,
+          prompt,
+          enabled: true,
+          schedule,
+          projectId: thread.projectId,
+          threadId,
+          threadMode: "continue",
+          sendMode: "queue",
+          workspaceStrategy:
+            thread.worktreePath === null
+              ? { type: "root" }
+              : { type: "existing_worktree", worktreePath: thread.worktreePath },
+          modelSelection: thread.modelSelection,
+          runtimeMode:
+            clampManagedRuntimeMode(config.managedPolicy, thread.runtimeMode) ?? thread.runtimeMode,
+          interactionMode: thread.interactionMode,
+          creationSource: "web",
+        };
+      }
+      valueOrThrow(await upsertTask({ environmentId, input }));
+    },
+  };
+}
+
+export function useCaptainActions() {
+  const m = useMessages();
+  const readSettings = useAtomCommand(getSettings, { reportFailure: false });
+  const updateSettings = useAtomCommand(serverEnvironment.updateSettings, { reportFailure: false });
+  const createThread = useOrchestrationCommand(threadEnvironment.create, { reportFailure: false });
+  const deleteThread = useOrchestrationCommand(threadEnvironment.delete, { reportFailure: false });
+  const startTurn = useOrchestrationCommand(threadEnvironment.startTurn, { reportFailure: false });
   function requireProfileWriteAccess(environmentId: EnvironmentId, threadId: ThreadId) {
     const denied = requiredScopesForServerSettingsPatch({ removeCaptain: threadId }).find(
       (scope) => !readEnvironmentScope(environmentId, scope),
@@ -229,56 +345,6 @@ export function useCaptainActions() {
             runtimeMode: thread.runtimeMode,
             interactionMode: thread.interactionMode,
             dispatchMode: "queue",
-          },
-        }),
-      );
-    },
-
-    async toggleSchedule(environmentId: EnvironmentId, task: ScheduledTask) {
-      valueOrThrow(
-        await toggleTask({ environmentId, input: { id: task.id, enabled: !task.enabled } }),
-      );
-    },
-    async schedule(
-      environmentId: EnvironmentId,
-      threadId: ThreadId,
-      prompt: string,
-      hour: number,
-      weekdaysOnly: boolean,
-    ): Promise<void> {
-      if (!Number.isInteger(hour) || hour < 0 || hour > 23) {
-        throw new Error(m(msg("Choose an hour from 0 to 23.")));
-      }
-      const text = prompt.trim();
-      if (text.length === 0) throw new Error(m(msg("Enter a prompt to schedule.")));
-      const thread = await requireThread(environmentId, threadId);
-      const config = appAtomRegistry.get(serverEnvironment.configValueAtom(environmentId));
-      valueOrThrow(
-        await upsertTask({
-          environmentId,
-          input: {
-            title: thread.title,
-            prompt: text,
-            enabled: true,
-            schedule: {
-              type: "fixed_time",
-              timeOfDay: `${String(hour).padStart(2, "0")}:00`,
-              ...(weekdaysOnly ? { weekdays: [1, 2, 3, 4, 5] } : {}),
-            },
-            projectId: thread.projectId,
-            threadId,
-            threadMode: "continue",
-            sendMode: "queue",
-            workspaceStrategy:
-              thread.worktreePath === null
-                ? { type: "root" }
-                : { type: "existing_worktree", worktreePath: thread.worktreePath },
-            modelSelection: thread.modelSelection,
-            runtimeMode:
-              clampManagedRuntimeMode(config?.managedPolicy, thread.runtimeMode) ??
-              thread.runtimeMode,
-            interactionMode: thread.interactionMode,
-            creationSource: "web",
           },
         }),
       );
