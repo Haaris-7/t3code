@@ -22,12 +22,12 @@ import {
   SlidersHorizontalIcon,
   UsersIcon,
 } from "lucide-react";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useOpenThreadFamily } from "../components/ThreadRouteView";
-import { ExpandableText } from "../components/settings/ExpandableText";
+import { observeResize } from "../lib/observeResize";
 import { CaptainCrew } from "./CaptainCrew";
 import { CaptainBriefing } from "./CaptainBriefing";
-import { Button } from "../components/ui/button";
+import { Button, InlineButton } from "../components/ui/button";
 import { CaptainMemory } from "./CaptainMemory";
 import { toastManager } from "../components/ui/toast";
 import { requestConfirmDialog } from "../confirmDialog";
@@ -71,6 +71,40 @@ function Status({ thread }: { thread: Shell }) {
       <span className={cn("size-1.5 rounded-full", color)} />
       {label}
     </span>
+  );
+}
+
+function CaptainNote({ text }: { text: string }) {
+  const gt = useGT();
+  const id = useId();
+  const [expanded, setExpanded] = useState(false);
+  const [clipped, setClipped] = useState(false);
+  return (
+    <div className="mt-2 leading-relaxed text-muted-foreground">
+      <p
+        key={text}
+        id={id}
+        dir="auto"
+        ref={(node) => {
+          if (!node) return;
+          return observeResize(node, () => setClipped(node.scrollHeight > node.clientHeight + 1));
+        }}
+        className={cn("whitespace-pre-wrap wrap-anywhere", !expanded && "line-clamp-6")}
+      >
+        {text}
+      </p>
+      {(expanded || clipped) && (
+        <InlineButton
+          tone="muted"
+          className="mt-1"
+          aria-controls={id}
+          aria-expanded={expanded}
+          onClick={() => setExpanded(!expanded)}
+        >
+          {expanded ? gt`Show less` : gt`Show more`}
+        </InlineButton>
+      )}
+    </div>
   );
 }
 
@@ -323,12 +357,7 @@ export function CaptainStation({
               </h3>
               {canEdit && edit}
             </div>
-            <ExpandableText
-              text={profile.mission}
-              className="leading-relaxed text-muted-foreground wrap-anywhere"
-              collapsedClassName="line-clamp-6"
-              expandLabel={gt`Show more`}
-            />
+            <CaptainNote text={profile.mission} />
             <div className="mt-4 space-y-2 text-sm">
               <div className="flex items-center gap-2">
                 <GitBranchIcon className="size-4 text-muted-foreground" />
@@ -357,11 +386,8 @@ export function CaptainStation({
                 </Button>
               )}
             </div>
-            <ExpandableText
+            <CaptainNote
               text={profile.memory || gt`Add rules or context to carry into every turn.`}
-              className="mt-2 leading-relaxed text-muted-foreground wrap-anywhere"
-              collapsedClassName="line-clamp-6"
-              expandLabel={gt`Show more`}
             />
           </section>
           <CaptainSchedules
