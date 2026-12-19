@@ -4,6 +4,7 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
   type AuthMcpClientAccess,
+  type CaptainProfile,
   CommandId,
   EventId,
   MessageId,
@@ -234,8 +235,8 @@ const boxProjects: ReadonlyArray<Project> = [
   },
 ];
 
-const serveBox = (thread: BoxThread) => {
-  return servePeer(box, boxToolkitLayer(thread));
+const serveBox = (thread: BoxThread, defaultThreadEnvMode?: "worktree") => {
+  return servePeer(box, boxToolkitLayer(thread, defaultThreadEnvMode));
 };
 
 const boxRunId = RunId.make("run:box");
@@ -244,7 +245,7 @@ const boxQueuedRunId = RunId.make("run:box-queued");
 const boxWakeRunId = RunId.make("run:box-wake");
 const continuationOf = (runId: RunId) => RunId.make(`${runId}:restarted`);
 
-const boxToolkitLayer = (thread: BoxThread) => {
+const boxToolkitLayer = (thread: BoxThread, defaultThreadEnvMode?: "worktree") => {
   const runId = boxRunId;
   const interrupts = new Set<string>();
   const shellOf = (threadId: ThreadId) =>
@@ -776,7 +777,13 @@ const boxToolkitLayer = (thread: BoxThread) => {
             ...real,
             getById: (id) =>
               Effect.succeed(
-                Option.fromNullishOr(boxProjects.find((project) => project.id === id)),
+                Option.fromNullishOr(boxProjects.find((project) => project.id === id)).pipe(
+                  Option.map((project) =>
+                    id === boxProject && defaultThreadEnvMode !== undefined
+                      ? { ...project, defaultThreadEnvMode }
+                      : project,
+                  ),
+                ),
               ),
             // More than a page, so finding the project with this repository pages.
             listPage: ({ cursor, limit }) =>
@@ -847,6 +854,7 @@ const makeLaptop = (
   kept?: Context.Context<Layer.Success<ReturnType<typeof layerLinkingEnvironment>>>,
   /** Runs as each follow attempt here starts, on its follower's fiber. */
   beforeFollow: Effect.Effect<void, Orchestrator.OrchestratorV2Error> = Effect.void,
+  captain?: CaptainProfile,
 ) =>
   Effect.gen(function* () {
     const linking = kept ?? (yield* layerLinkingEnvironment(laptop).pipe(Layer.build));
@@ -895,6 +903,7 @@ const makeLaptop = (
       },
     };
     const layerHere = McpHttpServer.layerOrchestratorToolkit.pipe(
+      Layer.provide(ServerSettings.layerTest({ captains: captain === undefined ? [] : [captain] })),
       Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
       Layer.provideMerge(
         RemoteDelegation.layer.pipe(
@@ -1172,15 +1181,17 @@ const setupDelegation = (options?: {
   readonly access?: AuthMcpClientAccess;
   readonly parentModelSelection?: ModelSelection;
   readonly startRemote?: boolean;
+  readonly peerDefaultThreadEnvMode?: "worktree";
+  readonly captain?: CaptainProfile;
 }) =>
   Effect.gen(function* () {
     const thread = yield* makeBoxThread;
-    const b = yield* serveBox(thread);
+    const b = yield* serveBox(thread, options?.peerDefaultThreadEnvMode);
     const offers = yield* SubscriptionRef.make<
       ReadonlyArray<ProviderContinuationRequests.ProviderContinuationRequest>
     >([]);
     const database = yield* SqlitePersistence.layerMemory.pipe(Layer.build);
-    const a = yield* makeLaptop(database, offers);
+    const a = yield* makeLaptop(database, offers, undefined, undefined, options?.captain);
     if (options?.startRemote) yield* a.remote.start();
     yield* linkTo(a.links, b, options?.access ?? "full-access");
     yield* seedParent(a, options?.parentModelSelection);
@@ -1190,7 +1201,19 @@ const setupDelegation = (options?: {
 it.effect("a task delegated to the box wakes the laptop's parent when it ends there", () =>
   Effect.scoped(
     Effect.gen(function* () {
-      const { thread, offers, a } = yield* setupDelegation();
+      const { thread, offers, a } = yield* setupDelegation({
+        peerDefaultThreadEnvMode: "worktree",
+        captain: {
+          threadId: parentThreadId,
+          name: "Release Captain",
+          mission: "Coordinate the release.",
+          memory: "",
+          avatar: "🧭",
+          isolation: "shared",
+          maxWorkers: 1,
+          enabled: true,
+        },
+      });
 
       const delegated = yield* delegateToBox(a);
       expect(delegated).toMatchObject({
@@ -1213,6 +1236,22 @@ it.effect("a task delegated to the box wakes the laptop's parent when it ends th
       // A retry with the same key launches nothing new and records nothing new.
       const retried = yield* delegateToBox(a);
       expect(retried.taskId).toBe(delegated.taskId);
+      const overLimit = yield* a.call("delegate_task", {
+        task: "Run another suite.",
+        target: { environmentId: box.environmentId },
+        clientRequestId: "second-suite-on-box",
+      });
+      expect(overLimit.isError, JSON.stringify(overLimit)).toBe(true);
+      expect(overLimit.content).toMatchObject([
+        { text: expect.stringContaining("Captain worker limit (1) reached") },
+      ]);
+      const retargeted = yield* a.call("delegate_task", {
+        task: "Run the full suite.",
+        target: { environmentId: "different-environment" },
+        clientRequestId: "suite-on-box",
+      });
+      expect(retargeted.isError, JSON.stringify(retargeted.content)).toBe(false);
+      expect(retargeted.structuredContent).toMatchObject({ taskId: delegated.taskId });
       expect((yield* a.orchestrator.getThreadProjection(parentThreadId)).subagents).toHaveLength(1);
 
       // Its provider there has not started the turn yet.
