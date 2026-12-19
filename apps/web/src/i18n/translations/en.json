@@ -6193,6 +6193,25 @@
     ["port"],
     " runs on another machine, and port forwarding isn't available for it right now."
   ],
+  "b74dc9d5dd6f47fe": ["Open Captain ", ["name"]],
+  "69e9d9e6af58fac8": "Engineering lead",
+  "ea6c7e5ed01b80ec": "PR reviewer",
+  "85a4bb66a3fb5980": "Release manager",
+  "6c535ea2725433d9": "Bug triage",
+  "23cda5a35f5edecd": "Could not save Captain. Try again.",
+  "82ae23423705e0a8": ["Portrait: ", ["portrait"]],
+  "2c86882536bb76c5": "What should this Captain own, delegate, and verify?",
+  "727ca118d2b4c130": "Choose project",
+  "b0be72d9428c84fb": "Choose permissions",
+  "77937326a16fb3b9": "Add notes this Captain should keep across runs.",
+  "e6ae255b0859fbf4": "Shared checkout",
+  "98b0710e25618ef4": "Separate worktrees",
+  "c6ef2b7c66324965": "Edit Captain",
+  "83b8b202cfb522ea": "Promote to Captain",
+  "d10d9e2bd8e2b9dd": "Create Captain",
+  "244765045c3f576c": "Give this thread a role and let it coordinate workers.",
+  "380d1f583552b6b7": "Define the role this Captain will play on your team.",
+  "4c09b50ec2053deb": "Start from a role",
   "fe1dd442722d35a9": "Could not read T3 Connect link state.",
   "1bd3d2043eeca3bf": "Could not open DPoP key storage.",
   "2921b05cd53a6a10": "Could not read DPoP key.",
@@ -6594,6 +6613,8 @@
   "62b66356b58cb841": "Open pull requests",
   "6e63446be265174c": "Open issues",
   "c239ef746faef305": "Use T3 Code in another app (MCP)",
+  "31cbc4563dee0813": "Open Captains",
+  "c06622054c5f37ab": "Make this thread a Captain",
   "c4a57796810f295b": "Open workflows",
   "cb786d50180baabf": "Open usage",
   "43bf8f748f083289": "Focus Next Workspace Area",
@@ -6710,6 +6731,9 @@
   "02c340f8d0bb7649": "Current",
   "2f385da7651ca4b1": ["Permissions: ", ["label"]],
   "f0d4573b2e03e2a7": "Permissions",
+  "afa30afc7410e0cc": "Add or choose a project on this environment to create a Captain.",
+  "1e00209860c04e35": "Choose an available model for this project.",
+  "adbabf1710e04f7d": "This model has no available permission modes for the selected project.",
   "6443f220f6574402": ["Preview ", ["path"]],
   "32fc3d65c651252d": "Confirm action",
   "ba27d9c3929e12cb": "This action requires your confirmation.",
@@ -7810,6 +7834,7 @@
   "5e26a7ec14a66804": ["Delete thread \"", ["title"], "\"?"],
   "58be89b53188dea6": "This permanently clears conversation history for this thread.",
   "2713f967f437f01d": "Failed to delete thread",
+  "061d981874f802d7": "Captains",
   "2a75a0477e58f02c": ["Projects: ", ["projects"]],
   "055d31a92a3431ab": [["projects"], " · ", ["environments"]],
   "985e9f1dac7c604e": "Search projects",
@@ -7833,6 +7858,12 @@
     ]
   ],
   "a23adc330fb9a3a3": "Show less",
+  "22ad6c26a1e67d9d": "Read full briefing",
+  "2164245a6b85dee4": "Working on your request…",
+  "04028222b4ad88c8": "Open the thread to see the latest activity.",
+  "e8375bd727d62d47": "Send a goal to start. Your Captain will report back here as the work moves forward.",
+  "95a4d3b4aaffc6c2": "Give me a concise digest of progress, decisions you need from me and next steps. Check worker reports first.",
+  "d47571a95c84be86": "Break this goal into independent assignments. Delegate them to your crew, then verify the combined result and report back. Goal: ",
   "1c8202dc72ed807c": "Pinned",
   "3b9253caa570fffe": "Active",
   "abfca5724188e907": "Working",
@@ -8264,7 +8295,11 @@
           [
             "term",
             "select",
-            { "cr": "change request", "mr": "merge request", "other": "pull request" }
+            {
+              "cr": "change request",
+              "mr": "merge request",
+              "other": "pull request"
+            }
           ]
         ],
         "other": [
@@ -8273,7 +8308,11 @@
           [
             "term",
             "select",
-            { "cr": "change requests", "mr": "merge requests", "other": "pull requests" }
+            {
+              "cr": "change requests",
+              "mr": "merge requests",
+              "other": "pull requests"
+            }
           ]
         ]
       }
@@ -8472,6 +8511,7 @@
   "2d1f6668f713dca9": "Add Action",
   "da1b3bc9635dcdc8": "Actions are project-scoped commands you can run from the top bar or keybindings.",
   "4614a422f1430cd7": "Name",
+  "b5a246e59cba7f6f": "Role instructions",
   "d3502e7db0cdb998": "Keybinding",
   "86f71ac04d41f95e": [
     "Press a shortcut. Use ",
@@ -8493,6 +8533,7 @@
   "f02cb349294e714e": "Delete",
   "7c785ec68fc205f5": "Saving…",
   "374caa799474ba78": "Save changes",
+  "2507688e677443d3": "Promote thread",
   "e075244ca816ebf6": "Save action",
   "8775bd380b7c0af6": ["Give ", ["appName"], " access to ", ["owner"]],
   "2705d52ee06ccf36": [
@@ -10222,6 +10263,14 @@
   "49414ffb9aed57ab": "Remove from queue",
   "de5c52c3f47ff209": "Sent by T3 Code",
   "ded43a280aed9f20": "Open thread",
+  "745f2b9fa12ca555": "This thread is unavailable. Restore it from the archive or remove its profile.",
+  "376166a1a8852e26": "Get digest",
+  "9f50e49124281d47": "Delegate",
+  "905a0524888a3e93": "Captain instructions are off. Scheduled messages still reach the ordinary thread.",
+  "eaf12cb1cbe19d6d": "Latest plan",
+  "7c40f202371a9d4c": "Crew",
+  "7629a505ed828dee": "Delegated threads will appear here.",
+  "36f4c9fa56421cf3": "Standing brief",
   "7635dd64bbbe10ec": "Open automation",
   "6f0e108a57a89d78": "Pull requests unavailable",
   "41a63028636d3638": "Update this environment's T3 Code server to browse pull requests.",
@@ -12636,6 +12685,11 @@
   ],
   "c6cd4fa0f73cfbee": "Anyone",
   "74f2a3cac928b01b": "Show all",
+  "0fc2ccc2fb8fc88f": ["Worker limit: ", ["count"]],
+  "ea49315a6c681cb1": "Edit memory",
+  "00932805dd196473": "Add rules or context to carry into every turn.",
+  "92120bf518395f0d": "Add schedule",
+  "ca31a524af20ad2e": "Scheduled",
   "012b7628608bc604": "No matching projects.",
   "af7eb4f9c7f0f575": "Filters",
   "08247dd39b0c85ff": "Assignee",
@@ -13402,7 +13456,17 @@
   "ec4bf0bce12d6b9c": "Linking...",
   "3e42814d5a07cf27": "Link",
   "2fa87a620c5db1e0": "Link pull request",
-  "d623762e04508b76": [{ "i": 1, "v": "v" }, " wants to merge into ", { "i": 2, "v": "v" }],
+  "d623762e04508b76": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " wants to merge into ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
   "0c29d9cc83d6b7a4": "Could not save maintainer access",
   "0132728080519974": [
     "Failed to copy ",
@@ -15082,7 +15146,14 @@
   "90084d8fffa782d8": "Linked by you",
   "d7ed527e069220cf": "Created from this thread",
   "8f6d43742110dd63": "Linked by the agent",
-  "a3d03da7c8b9912e": ["linked", " ", { "i": 1, "v": "v" }],
+  "a3d03da7c8b9912e": [
+    "linked",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "3b86a20ad2f01d95": "Found in the stack",
   "edd5611a96a67013": "Dismissed",
   "3d6039f3e56f6448": "Waiting for host state",
@@ -15114,10 +15185,24 @@
   "5f029a6440de2840": "Linked items unavailable",
   "f4c3f09d10b451b3": "The thread's environment is not available.",
   "d2645d42c8609ac7": [
-    ["count", "plural", { "one": [["count"], " linked"], "other": [["count"], " linked"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " linked"],
+        "other": [["count"], " linked"]
+      }
+    ]
   ],
   "5b244ccb8a5d771e": [
-    ["count", "plural", { "one": [["count"], " open"], "other": [["count"], " open"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " open"],
+        "other": [["count"], " open"]
+      }
+    ]
   ],
   "106c1bf3308a8c33": "Watching: the agent wakes when checks finish, someone comments, or the branch conflicts",
   "15a560968264b0ed": "Open",
@@ -15627,6 +15712,11 @@
   "b35256ca61016104": "Add source",
   "52814dd6f7d0a15c": "Add hub",
   "27b770d3402abfa2": "Advanced",
+  "fa007ab5cfae001d": "Persistent memory",
+  "76e7054a657fc8e2": "Worker workspace",
+  "241222e9c18a365a": "Shared checkout",
+  "ba568fb8ee771494": "Separate worktrees",
+  "0413f7ef659c4801": "Max workers",
   "2f0c483a5aea8b35": "Artwork",
   "e1ade8e1d15f6e0d": "Nightly artwork",
   "e37677a15b1dc4dc": "Dev artwork",
@@ -15808,7 +15898,16 @@
   "e05df18a60c4310e": "Shared policy",
   "1a242d5421628927": "Controls whether background work may run after a subscribed interval fires.",
   "77fdf9a4e5c0285d": "Refresh remote branch status in the background.",
-  "f611fca39aa67e8f": [["count", "plural", { "one": "second", "other": "seconds" }]],
+  "f611fca39aa67e8f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "second",
+        "other": "seconds"
+      }
+    ]
+  ],
   "ec045fc4902f8611": "Provider health interval",
   "bae66b38e31db722": "Refresh provider availability, versions, and auth state. Model catalog updates follow Provider update checks.",
   "4105164e21ea3baf": "Host power monitor",
@@ -16586,6 +16685,9 @@
   "d12a179efc5bf053": [["platform"], " not available"],
   "66d57dda38bd60f6": "Not set up on this machine.",
   "f5b66c481aa3e4df": "Edit",
+  "edb0d2a6627aede5": "Role off",
+  "1b7c524fccf06537": "Needs you",
+  "9df9c3c4202f6ca4": "Briefing",
   "3b20ef0670ae4b0b": "Machine over SSH",
   "121ccffacb6b8c6d": "Expo Simulators",
   "130b55a1410a8030": "Simlock pool (alpha)",
@@ -16678,6 +16780,8 @@
   "1ee723c0197d6afc": "Loading span names...",
   "ee028b4f46a2c336": "CPU",
   "09cc0b4b5cb9b64b": "Memory",
+  "650f79d2ed2d4b82": "Schedules",
+  "35d8bfceec421336": "No recurring check-ins.",
   "eb630eef24d5c30a": "PID",
   "6d1395f41c06e0c9": "Type",
   "a2d779b25fa4a143": "Kill",
@@ -17779,6 +17883,10 @@
   "6d08f0285e2bbf34": "Add folder",
   "b7820a37d8ff1918": "Repositories inside this folder are part of the project as soon as they are there. Add a folder to bring in one from somewhere else.",
   "111a44209dc6e701": "Remove",
+  "13474ba4bb7c4eb6": "Schedule a check-in",
+  "8bdf590aa1bac031": "Send a recurring message to this thread using the server’s time zone.",
+  "be9b5a886465ea6f": "Weekdays",
+  "d46a5c1810ce27f2": "Every day",
   "daafb41c2b3c066f": "In workspace file",
   "2c5c798252f91fdc": "Add",
   "7e4d1ce9725c2327": "Track a repository or folder anywhere on this project's machine.",
@@ -18544,6 +18652,18 @@
   "916cac37cfe13e64": "This cannot be undone.",
   "b0526919863fa87e": "Could not update scheduled task",
   "93efe2d31392f93f": "Paused",
+  "19d14c9654d4642a": "Pause schedule",
+  "bde386df45224a5e": "Resume schedule",
+  "5b2bc38e7dae8c7d": "Turn off the Captain role? Active schedules will keep sending messages to the ordinary thread. Pause them first if you want check-ins to stop.",
+  "a8f7d24b7f6d6f58": "Disable role",
+  "1c55722004f7a733": "Enable role",
+  "7344931f74e78db3": "Remove this Captain and its saved memory? The thread, workers and schedules will remain.",
+  "20b7b782f5aafa24": "Check-in scheduled",
+  "c4c67e1dd2c97400": "Check the crew's progress and summarize what changed, what needs my attention and what comes next.",
+  "49febc57d9c61e8a": "Scheduled message",
+  "ccd1176d1d1ca762": "Repeat",
+  "d1a4bc08377537c4": "Weekdays",
+  "dacb40d170b2af7d": "Every day",
   "1c4e8f979f5fe1f0": "Listening",
   "9eef6c4b1c023fee": ["Enable ", ["title"]],
   "8e922e5211799412": ["Actions for ", ["title"]],
@@ -18688,6 +18808,41 @@
   "08dfe6dcf5ae8c40": "Use a specific checkout",
   "038b86fd8ba9a6aa": "This task uses a legacy interval below one minute. Saving updates it to at least one minute.",
   "2f3f300a16007bd8": "Schedule",
+  "ae2c1e09f2e9ee3a": "Choose environment",
+  "ce8442dd864ae36c": "Pull request reviewer",
+  "a0dbe72228c5df1e": "Your Captains",
+  "618343f82ca26eb1": "New Captain",
+  "fbf0cc3fa6ddc95e": "Promote a thread",
+  "a18028279286010a": "Captains",
+  "81e72aaf46df9a16": "Connect to this environment to see its Captains.",
+  "e8d3bcb3a26cafc8": "New Captain",
+  "70053a67f617fed3": "Meet your first Captain",
+  "b445ef705f5f66df": "Give a Captain a project and a standing brief. It can delegate work to other threads, remember your rules and check in on a schedule.",
+  "592885a83275bed5": "You need permission to manage settings and run threads on this environment.",
+  "fcb059c4dd992d04": "Add a project",
+  "0ad786ef5f4d33f4": "This connection cannot change Captain profiles.",
+  "456d9d289c8c5bed": "The Captain thread could not be found.",
+  "f74154f0a43eff05": "The environment did not save the requested Captain profile.",
+  "d4a00dc79f6d11e1": "Enter a name for the Captain.",
+  "973a8164c305a0f0": [
+    "Could not confirm the Captain thread was created. Check for thread ",
+    ["threadId"],
+    " before trying again."
+  ],
+  "b07060103c37f45d": [
+    "Could not confirm the Captain profile was saved. Check thread ",
+    ["threadId"],
+    " before trying again."
+  ],
+  "5017ee1ffd02ed72": [
+    "Captain setup failed and thread ",
+    ["threadId"],
+    " could not be removed. ",
+    ["reason"]
+  ],
+  "f119adbb1ede3249": "Enter a message to send.",
+  "b647512341131e79": "Choose an hour from 0 to 23.",
+  "7cde4107632069a1": "Enter a prompt to schedule.",
   "ce1b005dfc83db03": "At a time",
   "dac46f3c9d007f8b": "Once",
   "3a851981dc1fdfc4": "Every interval",
@@ -20707,6 +20862,14 @@
   "f08f50f15e5fb4d4": "Manage key",
   "a00f790f49e96b07": "Not downloaded",
   "5d91deb6e6c5cb88": "Ready",
+  "6c10e711078246c8": "Captain action failed",
+  "3c7bc43755f39b53": "Check your connection and try again.",
+  "420495e182c8f41c": ["Message ", ["name"]],
+  "31a015355ca74dc7": "Thread unavailable",
+  "e957f84effc28292": "Respond",
+  "c473aaf93dfb864c": "Review plan",
+  "d9aaf8cd8289edbb": "This run failed. Open the thread for details.",
+  "19b58960375d4ed7": "Last request",
   "d659486fcc3a2f0b": [
     "Your first dictation uses ",
     ["label"],
@@ -23403,8 +23566,23 @@
   "a0a40e4f3b7652dd": [["label"], " entries"],
   "6bfbb7478e35f0f6": "dictionary",
   "08af79b31299d04c": [
-    { "i": 1, "v": "v" },
-    { "t": "span", "i": 2, "c": [" ", "via", " ", { "i": 3, "v": "v" }] }
+    {
+      "i": 1,
+      "v": "v"
+    },
+    {
+      "t": "span",
+      "i": 2,
+      "c": [
+        " ",
+        "via",
+        " ",
+        {
+          "i": 3,
+          "v": "v"
+        }
+      ]
+    }
   ],
   "1d39176684bf17b3": "Couldn't insert skill instructions. Choose a complete, readable local skill file.",
   "c626556267b04869": "Dictation wasn’t sent. Secure or remove the keys in the original draft, then send again.",
@@ -23428,11 +23606,21 @@
     " owner in Source control settings."
   ],
   "a21254b9f28477f8": [["label"], " account for ", ["repository"]],
-  "ee6b90e6f14ca6b5": ["Default (", { "t": "RedactedLogin", "i": 1 }, ")"],
+  "ee6b90e6f14ca6b5": [
+    "Default (",
+    {
+      "t": "RedactedLogin",
+      "i": 1
+    },
+    ")"
+  ],
   "affaa9baf4210546": "Default",
   "9074ac3bf0bf490a": [
     "This login is no longer signed in, so ",
-    { "i": 1, "v": "v" },
+    {
+      "i": 1,
+      "v": "v"
+    },
     " uses the default account."
   ],
   "4e1b110c75783939": "Clear override",

@@ -7035,6 +7035,25 @@
     ["port"],
     " działa na innym komputerze, a przekierowanie portów nie jest dla niego teraz dostępne."
   ],
+  "b74dc9d5dd6f47fe": ["Otwórz profil kapitana ", ["name"]],
+  "69e9d9e6af58fac8": "Lider zespołu inżynierskiego",
+  "ea6c7e5ed01b80ec": "Recenzent PR-ów",
+  "85a4bb66a3fb5980": "Koordynator wydań",
+  "6c535ea2725433d9": "Ocena i klasyfikacja błędów",
+  "23cda5a35f5edecd": "Nie udało się zapisać kapitana. Spróbuj ponownie.",
+  "82ae23423705e0a8": ["Portret: ", ["portrait"]],
+  "2c86882536bb76c5": "Za co kapitan ma odpowiadać, co ma delegować i co ma sprawdzać?",
+  "727ca118d2b4c130": "Wybierz projekt",
+  "b0be72d9428c84fb": "Wybierz uprawnienia",
+  "77937326a16fb3b9": "Dodaj notatki, które kapitan ma pamiętać między uruchomieniami.",
+  "e6ae255b0859fbf4": "Wspólna kopia robocza",
+  "98b0710e25618ef4": "Oddzielne katalogi robocze",
+  "c6ef2b7c66324965": "Edytuj kapitana",
+  "83b8b202cfb522ea": "Awansuj na kapitana",
+  "d10d9e2bd8e2b9dd": "Utwórz kapitana",
+  "244765045c3f576c": "Nadaj temu wątkowi rolę, by mógł koordynować pracę agentów.",
+  "380d1f583552b6b7": "Określ, jaką rolę ten kapitan będzie pełnił w Twoim zespole.",
+  "4c09b50ec2053deb": "Zacznij od wyboru roli",
   "fe1dd442722d35a9": "Nie udało się odczytać stanu linku T3 Connect.",
   "1bd3d2043eeca3bf": "Nie udało się otworzyć magazynu kluczy DPoP.",
   "2921b05cd53a6a10": "Nie udało się odczytać klucza DPoP.",
@@ -7460,6 +7479,8 @@
   "62b66356b58cb841": "Otwórz pull requesty",
   "6e63446be265174c": "Otwórz zgłoszenia",
   "c239ef746faef305": "Użyj T3 Code w innej aplikacji (MCP)",
+  "31cbc4563dee0813": "Otwórz widok kapitanów",
+  "c06622054c5f37ab": "Nadaj temu wątkowi rolę kapitana",
   "c4a57796810f295b": "Otwórz przepływy pracy",
   "cb786d50180baabf": "Otwórz użycie",
   "43bf8f748f083289": "Przejdź do następnego obszaru workspace",
@@ -7580,6 +7601,9 @@
   "02c340f8d0bb7649": "Bieżący",
   "2f385da7651ca4b1": ["Uprawnienia: ", ["label"]],
   "f0d4573b2e03e2a7": "Uprawnienia",
+  "afa30afc7410e0cc": "Dodaj lub wybierz projekt w tym środowisku, aby utworzyć kapitana.",
+  "1e00209860c04e35": "Wybierz model dostępny dla tego projektu.",
+  "adbabf1710e04f7d": "Ten model nie ma dostępnych trybów uprawnień dla wybranego projektu.",
   "6443f220f6574402": ["Podgląd ", ["path"]],
   "32fc3d65c651252d": "Potwierdź działanie",
   "ba27d9c3929e12cb": "To działanie wymaga Twojego potwierdzenia.",
@@ -8723,6 +8747,7 @@
   "5e26a7ec14a66804": ["Usunąć wątek \\\"", ["title"], "\\\"?"],
   "58be89b53188dea6": "To trwale czyści historię konwersacji tego wątku.",
   "2713f967f437f01d": "Nie udało się usunąć wątku",
+  "061d981874f802d7": "Kapitanowie",
   "2a75a0477e58f02c": ["Projekty: ", ["projects"]],
   "055d31a92a3431ab": [["projects"], " · ", ["environments"]],
   "985e9f1dac7c604e": "Szukaj projektów",
@@ -8748,6 +8773,12 @@
     ]
   ],
   "a23adc330fb9a3a3": "Pokaż mniej",
+  "22ad6c26a1e67d9d": "Przeczytaj cały raport",
+  "2164245a6b85dee4": "Pracuję nad Twoją prośbą…",
+  "04028222b4ad88c8": "Otwórz wątek, aby zobaczyć ostatnią aktywność.",
+  "e8375bd727d62d47": "Wyznacz cel, aby zacząć. Kapitan będzie tutaj informować Cię o postępach.",
+  "95a4d3b4aaffc6c2": "Podsumuj krótko postępy, decyzje, które mam podjąć, i kolejne kroki. Najpierw sprawdź raporty agentów.",
+  "d47571a95c84be86": "Podziel ten cel na niezależne zadania. Zleć je zespołowi, a potem zweryfikuj łączny wynik i zdaj mi relację. Cel: ",
   "1c8202dc72ed807c": "Przypięte",
   "3b9253caa570fffe": "Aktywne",
   "abfca5724188e907": "Pracujące",
@@ -9301,7 +9332,11 @@
           [
             "term",
             "select",
-            { "cr": "change requesty", "mr": "merge requesty", "other": "pull requesty" }
+            {
+              "cr": "change requesty",
+              "mr": "merge requesty",
+              "other": "pull requesty"
+            }
           ]
         ],
         "many": [
@@ -9310,7 +9345,11 @@
           [
             "term",
             "select",
-            { "cr": "change requestów", "mr": "merge requestów", "other": "pull requestów" }
+            {
+              "cr": "change requestów",
+              "mr": "merge requestów",
+              "other": "pull requestów"
+            }
           ]
         ],
         "one": [
@@ -9319,7 +9358,11 @@
           [
             "term",
             "select",
-            { "cr": "change request", "mr": "merge request", "other": "pull request" }
+            {
+              "cr": "change request",
+              "mr": "merge request",
+              "other": "pull request"
+            }
           ]
         ],
         "other": [
@@ -9328,7 +9371,11 @@
           [
             "term",
             "select",
-            { "cr": "change requesta", "mr": "merge requesta", "other": "pull requesta" }
+            {
+              "cr": "change requesta",
+              "mr": "merge requesta",
+              "other": "pull requesta"
+            }
           ]
         ]
       }
@@ -9546,6 +9593,7 @@
   "2d1f6668f713dca9": "Dodaj działanie",
   "da1b3bc9635dcdc8": "Działania to polecenia o zasięgu projektu, które możesz uruchamiać z górnego paska lub skrótów klawiszowych.",
   "4614a422f1430cd7": "Nazwa",
+  "b5a246e59cba7f6f": "Instrukcje dla roli",
   "d3502e7db0cdb998": "Skrót klawiszowy",
   "86f71ac04d41f95e": [
     "Naciśnij skrót. Użyj ",
@@ -9567,6 +9615,7 @@
   "f02cb349294e714e": "Usuń",
   "7c785ec68fc205f5": "Zapisywanie…",
   "374caa799474ba78": "Zapisz zmiany",
+  "2507688e677443d3": "Awansuj wątek",
   "e075244ca816ebf6": "Zapisz działanie",
   "8775bd380b7c0af6": ["Przyznaj aplikacji ", ["appName"], " dostęp do ", ["owner"]],
   "2705d52ee06ccf36": [
@@ -11393,6 +11442,14 @@
   "49414ffb9aed57ab": "Usuń z kolejki",
   "de5c52c3f47ff209": "Wysłane przez T3 Code",
   "ded43a280aed9f20": "Otwórz wątek",
+  "745f2b9fa12ca555": "Ten wątek jest niedostępny. Przywróć go z archiwum lub usuń jego profil.",
+  "376166a1a8852e26": "Pobierz podsumowanie",
+  "9f50e49124281d47": "Deleguj",
+  "905a0524888a3e93": "Instrukcje kapitana są wyłączone. Zaplanowane wiadomości nadal trafiają do zwykłego wątku.",
+  "eaf12cb1cbe19d6d": "Najnowszy plan",
+  "7c40f202371a9d4c": "Załoga",
+  "7629a505ed828dee": "Tutaj pojawią się wątki z delegowanymi zadaniami.",
+  "36f4c9fa56421cf3": "Stałe wytyczne",
   "7635dd64bbbe10ec": "Otwórz automatyzację",
   "6f0e108a57a89d78": "Pull requesty niedostępne",
   "41a63028636d3638": "Zaktualizuj serwer T3 Code tego środowiska, aby przeglądać pull requesty.",
@@ -13938,6 +13995,11 @@
   ],
   "c6cd4fa0f73cfbee": "Każdy",
   "74f2a3cac928b01b": "Pokaż wszystkie",
+  "0fc2ccc2fb8fc88f": ["Limit agentów: ", ["count"]],
+  "ea49315a6c681cb1": "Edytuj pamięć",
+  "00932805dd196473": "Dodaj zasady lub kontekst, które mają obowiązywać w każdej turze.",
+  "92120bf518395f0d": "Dodaj harmonogram",
+  "ca31a524af20ad2e": "Zaplanowano",
   "012b7628608bc604": "Brak pasujących projektów.",
   "af7eb4f9c7f0f575": "Filtry",
   "08247dd39b0c85ff": "Przypisany",
@@ -14757,7 +14819,17 @@
   "ec4bf0bce12d6b9c": "Podlinkowywanie...",
   "3e42814d5a07cf27": "Podlinkuj",
   "2fa87a620c5db1e0": "Podlinkuj pull requesta",
-  "d623762e04508b76": [{ "i": 1, "v": "v" }, " chce scalić do ", { "i": 2, "v": "v" }],
+  "d623762e04508b76": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " chce scalić do ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
   "0c29d9cc83d6b7a4": "Nie udało się zapisać dostępu opiekuna",
   "0132728080519974": [
     "Nie udało się skopiować linku do ",
@@ -16610,7 +16682,14 @@
   "90084d8fffa782d8": "Powiązane przez Ciebie",
   "d7ed527e069220cf": "Utworzone z tego wątku",
   "8f6d43742110dd63": "Powiązane przez agenta",
-  "a3d03da7c8b9912e": ["powiązano", " ", { "i": 1, "v": "v" }],
+  "a3d03da7c8b9912e": [
+    "powiązano",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "3b86a20ad2f01d95": "Znalezione w stacku",
   "edd5611a96a67013": "Odrzucone",
   "3d6039f3e56f6448": "Oczekiwanie na stan hosta",
@@ -17203,6 +17282,11 @@
   "b35256ca61016104": "Dodaj źródło",
   "52814dd6f7d0a15c": "Dodaj hub",
   "27b770d3402abfa2": "Zaawansowane",
+  "fa007ab5cfae001d": "Pamięć trwała",
+  "76e7054a657fc8e2": "Obszar roboczy agentów",
+  "241222e9c18a365a": "Wspólna kopia robocza",
+  "ba568fb8ee771494": "Oddzielne katalogi robocze",
+  "0413f7ef659c4801": "Maksymalna liczba agentów",
   "2f0c483a5aea8b35": "Grafika",
   "e1ade8e1d15f6e0d": "Grafika Nightly",
   "e37677a15b1dc4dc": "Grafika deweloperska",
@@ -17389,7 +17473,12 @@
     [
       "count",
       "plural",
-      { "few": "sekundy", "many": "sekund", "one": "sekunda", "other": "sekundy" }
+      {
+        "few": "sekundy",
+        "many": "sekund",
+        "one": "sekunda",
+        "other": "sekundy"
+      }
     ]
   ],
   "ec045fc4902f8611": "Interwał sprawdzania stanu dostawcy",
@@ -18219,6 +18308,9 @@
   "d12a179efc5bf053": [["platform"], " niedostępne"],
   "66d57dda38bd60f6": "Nie skonfigurowano na tym komputerze.",
   "f5b66c481aa3e4df": "Edytuj",
+  "edb0d2a6627aede5": "Rola wyłączona",
+  "1b7c524fccf06537": "Wymaga Twojej uwagi",
+  "9df9c3c4202f6ca4": "Raport",
   "3b20ef0670ae4b0b": "Komputer przez SSH",
   "121ccffacb6b8c6d": "Symulatory Expo",
   "130b55a1410a8030": "Pula Simlock (alfa)",
@@ -18311,6 +18403,8 @@
   "1ee723c0197d6afc": "Ładowanie nazw spanów...",
   "ee028b4f46a2c336": "CPU",
   "09cc0b4b5cb9b64b": "Pamięć",
+  "650f79d2ed2d4b82": "Harmonogramy",
+  "35d8bfceec421336": "Brak cyklicznych raportów o postępach.",
   "eb630eef24d5c30a": "PID",
   "6d1395f41c06e0c9": "Typ",
   "a2d779b25fa4a143": "Zabij",
@@ -19466,6 +19560,10 @@
   "6d08f0285e2bbf34": "Dodaj folder",
   "b7820a37d8ff1918": "Repozytoria w tym folderze są częścią projektu, gdy tylko się w nim znajdą. Dodaj folder, aby sprowadzić jeden z innego miejsca.",
   "111a44209dc6e701": "Usuń",
+  "13474ba4bb7c4eb6": "Zaplanuj raport o postępach",
+  "8bdf590aa1bac031": "Ustaw cykliczną wysyłkę wiadomości do tego wątku zgodnie ze strefą czasową serwera.",
+  "be9b5a886465ea6f": "Od poniedziałku do piątku",
+  "d46a5c1810ce27f2": "Codziennie",
   "daafb41c2b3c066f": "W pliku workspace",
   "2c5c798252f91fdc": "Dodaj",
   "7e4d1ce9725c2327": "Śledź repozytorium lub folder w dowolnym miejscu na komputerze tego projektu.",
@@ -20245,6 +20343,18 @@
   "916cac37cfe13e64": "Tego nie można cofnąć.",
   "b0526919863fa87e": "Nie udało się zaktualizować zaplanowanego zadania",
   "93efe2d31392f93f": "Wstrzymano",
+  "19d14c9654d4642a": "Wstrzymaj harmonogram",
+  "bde386df45224a5e": "Wznów harmonogram",
+  "5b2bc38e7dae8c7d": "Wyłączyć rolę kapitana? Aktywne harmonogramy nadal będą wysyłać wiadomości do zwykłego wątku. Jeśli chcesz zatrzymać cykliczne raporty, najpierw wstrzymaj harmonogramy.",
+  "a8f7d24b7f6d6f58": "Wyłącz rolę",
+  "1c55722004f7a733": "Włącz rolę",
+  "7344931f74e78db3": "Usunąć tego kapitana i jego zapisaną pamięć? Wątek, agenci i harmonogramy pozostaną.",
+  "20b7b782f5aafa24": "Zaplanowano raport o postępach",
+  "c4c67e1dd2c97400": "Sprawdź postępy załogi i podsumuj, co się zmieniło, co wymaga mojej uwagi i jakie są kolejne kroki.",
+  "49febc57d9c61e8a": "Zaplanowana wiadomość",
+  "ccd1176d1d1ca762": "Powtarzanie",
+  "d1a4bc08377537c4": "Od poniedziałku do piątku",
+  "dacb40d170b2af7d": "Codziennie",
   "1c4e8f979f5fe1f0": "Nasłuchiwanie",
   "9eef6c4b1c023fee": ["Włącz ", ["title"]],
   "8e922e5211799412": ["Akcje dla ", ["title"]],
@@ -20393,6 +20503,41 @@
   "08dfe6dcf5ae8c40": "Użyj konkretnego checkoutu",
   "038b86fd8ba9a6aa": "To zadanie używa starszego interwału poniżej minuty. Zapisanie zaktualizuje go do co najmniej minuty.",
   "2f3f300a16007bd8": "Harmonogram",
+  "ae2c1e09f2e9ee3a": "Wybierz środowisko",
+  "ce8442dd864ae36c": "Recenzent pull requestów",
+  "a0dbe72228c5df1e": "Twoi kapitanowie",
+  "618343f82ca26eb1": "Nowy kapitan",
+  "fbf0cc3fa6ddc95e": "Awansuj wątek",
+  "a18028279286010a": "Kapitanowie",
+  "81e72aaf46df9a16": "Połącz się z tym środowiskiem, aby zobaczyć jego kapitanów.",
+  "e8d3bcb3a26cafc8": "Nowy kapitan",
+  "70053a67f617fed3": "Poznaj swojego pierwszego kapitana",
+  "b445ef705f5f66df": "Przypisz kapitanowi projekt i stałe wytyczne. Kapitan może zlecać pracę innym wątkom, pamiętać Twoje zasady i zdawać relację według harmonogramu.",
+  "592885a83275bed5": "Potrzebujesz uprawnień do zarządzania ustawieniami i uruchamiania wątków w tym środowisku.",
+  "fcb059c4dd992d04": "Dodaj projekt",
+  "0ad786ef5f4d33f4": "To połączenie nie pozwala zmieniać profili kapitanów.",
+  "456d9d289c8c5bed": "Nie udało się znaleźć wątku kapitana.",
+  "f74154f0a43eff05": "Środowisko nie zapisało wskazanego profilu kapitana.",
+  "d4a00dc79f6d11e1": "Wpisz nazwę kapitana.",
+  "973a8164c305a0f0": [
+    "Nie udało się potwierdzić utworzenia wątku kapitana. Sprawdź, czy wątek ",
+    ["threadId"],
+    " istnieje, zanim spróbujesz ponownie."
+  ],
+  "b07060103c37f45d": [
+    "Nie udało się potwierdzić zapisania profilu kapitana. Sprawdź wątek ",
+    ["threadId"],
+    ", zanim spróbujesz ponownie."
+  ],
+  "5017ee1ffd02ed72": [
+    "Konfiguracja kapitana nie powiodła się. Nie udało się usunąć wątku ",
+    ["threadId"],
+    ". ",
+    ["reason"]
+  ],
+  "f119adbb1ede3249": "Wpisz wiadomość do wysłania.",
+  "b647512341131e79": "Wybierz godzinę od 0 do 23.",
+  "7cde4107632069a1": "Wpisz wiadomość, której wysyłkę chcesz zaplanować.",
   "ce1b005dfc83db03": "O stałej godzinie",
   "dac46f3c9d007f8b": "Jednorazowo",
   "3a851981dc1fdfc4": "Co interwał",
@@ -22500,6 +22645,14 @@
   "f08f50f15e5fb4d4": "Zarządzaj kluczem",
   "a00f790f49e96b07": "Nie pobrano",
   "5d91deb6e6c5cb88": "Gotowy",
+  "6c10e711078246c8": "Operacja dotycząca kapitana nie powiodła się",
+  "3c7bc43755f39b53": "Sprawdź połączenie i spróbuj ponownie.",
+  "420495e182c8f41c": ["Napisz do: ", ["name"]],
+  "31a015355ca74dc7": "Wątek niedostępny",
+  "e957f84effc28292": "Odpowiedz",
+  "c473aaf93dfb864c": "Przejrzyj plan",
+  "d9aaf8cd8289edbb": "To uruchomienie zakończyło się błędem. Otwórz wątek, aby zobaczyć szczegóły.",
+  "19b58960375d4ed7": "Ostatnia prośba",
   "d659486fcc3a2f0b": [
     "Pierwsze dyktowanie użyje ",
     ["label"],
@@ -25414,8 +25567,21 @@
   "a0a40e4f3b7652dd": [["label"], ": wpisy"],
   "6bfbb7478e35f0f6": "słownik",
   "08af79b31299d04c": [
-    { "i": 1, "v": "v" },
-    { "t": "span", "i": 2, "c": [" przez ", { "i": 3, "v": "v" }] }
+    {
+      "i": 1,
+      "v": "v"
+    },
+    {
+      "t": "span",
+      "i": 2,
+      "c": [
+        " przez ",
+        {
+          "i": 3,
+          "v": "v"
+        }
+      ]
+    }
   ],
   "1d39176684bf17b3": "Nie udało się wstawić instrukcji umiejętności. Wybierz kompletny, czytelny lokalny plik umiejętności.",
   "c626556267b04869": "Nie wysłano podyktowanej wiadomości. Zabezpiecz lub usuń klucze w pierwotnej wersji roboczej i wyślij ponownie.",
@@ -25439,11 +25605,21 @@
     " w ustawieniach Kontroli wersji."
   ],
   "a21254b9f28477f8": ["Konto ", ["label"], " dla ", ["repository"]],
-  "ee6b90e6f14ca6b5": ["Domyślne (", { "t": "RedactedLogin", "i": 1 }, ")"],
+  "ee6b90e6f14ca6b5": [
+    "Domyślne (",
+    {
+      "t": "RedactedLogin",
+      "i": 1
+    },
+    ")"
+  ],
   "affaa9baf4210546": "Domyślne",
   "9074ac3bf0bf490a": [
     "Ten login nie jest już zalogowany, więc ",
-    { "i": 1, "v": "v" },
+    {
+      "i": 1,
+      "v": "v"
+    },
     " używa konta domyślnego."
   ],
   "4e1b110c75783939": "Usuń nadpisanie",
