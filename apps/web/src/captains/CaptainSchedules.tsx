@@ -167,7 +167,7 @@ export function CaptainSchedules({
         </p>
       ) : null}
       {tasks.length > 0 && (
-        <ul className="divide-y divide-border/60 rounded-lg border border-border/60 bg-muted/20">
+        <ul className="divide-y divide-border/70">
           {tasks.map((task) => (
             <CaptainScheduleRow
               key={task.id}
@@ -277,11 +277,19 @@ function CaptainScheduleRow({
     locale,
   );
   return (
-    <li aria-busy={busy} className="space-y-2 p-2.5">
+    <li aria-busy={busy} className="space-y-2 py-4 first:pt-0 last:pb-0">
       <div className="space-y-0.5">
-        <p className="text-sm leading-snug font-medium wrap-anywhere" dir={textDirection(title)}>
-          {title}
-        </p>
+        <Link
+          to="/settings/scheduled-tasks"
+          search={{ environmentId, taskId: task.id }}
+          aria-label={gt`Task settings for ${{ title }}`}
+          className="group inline-flex max-w-full items-baseline gap-1.5 rounded-sm text-sm leading-snug font-medium hover:underline focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+        >
+          <span className="line-clamp-2 wrap-anywhere" dir={textDirection(title)}>
+            {title}
+          </span>
+          <ArrowUpRightIcon className="size-3.5 shrink-0 self-center text-muted-foreground group-hover:text-foreground" />
+        </Link>
         <p
           className="line-clamp-2 text-xs leading-relaxed text-muted-foreground wrap-anywhere"
           dir={textDirection(task.prompt)}
@@ -364,17 +372,6 @@ function CaptainScheduleRow({
             <PencilIcon />
           </SharedTooltipTrigger>
         )}
-        <Button
-          variant="ghost-muted"
-          size="xs-multiline"
-          aria-label={gt`Task settings for ${{ title }}`}
-          render={
-            <Link to="/settings/scheduled-tasks" search={{ environmentId, taskId: task.id }} />
-          }
-        >
-          <ArrowUpRightIcon />
-          <T>Task settings</T>
-        </Button>
       </div>
     </li>
   );
