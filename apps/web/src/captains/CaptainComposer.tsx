@@ -1,8 +1,19 @@
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { CaptainProfile, ScopedThreadRef } from "@t3tools/contracts";
 import { Link } from "@tanstack/react-router";
-import { T, useGT } from "gt-react";
-import { ArrowUpIcon, ListEndIcon, NetworkIcon, PaperclipIcon, RadioIcon } from "lucide-react";
-import { useRef } from "react";
+import { T, useGT, useMessages } from "gt-react";
+import {
+  ArrowUpIcon,
+  ChevronDownIcon,
+  XIcon,
+  PencilIcon,
+  ListEndIcon,
+  NetworkIcon,
+  PaperclipIcon,
+  RadioIcon,
+} from "lucide-react";
+import { useRef, useState } from "react";
+import { getComposerPromptLengthValidationMessage } from "../components/chat/composerSubmission";
+import { CaptainAvatar } from "./CaptainAvatar";
 import { Button } from "../components/ui/button";
 import {
   composerDraftHasNonPromptContent,
@@ -13,18 +24,22 @@ import {
 
 export function CaptainComposer({
   threadRef,
+  peers,
   name,
   busy,
   queue,
   onSend,
 }: {
   threadRef: ScopedThreadRef;
+  peers: readonly CaptainProfile[];
   name: string;
   busy: boolean;
   queue: boolean;
   onSend: (text: string) => Promise<boolean>;
 }) {
   const gt = useGT();
+  const m = useMessages();
+  const [plainText, setPlainText] = useState(false);
   const composer = useRef<HTMLTextAreaElement>(null);
   const draft = useComposerThreadDraft(threadRef);
   const setPrompt = useComposerDraftStore((store) => store.setPrompt);
@@ -43,25 +58,89 @@ export function CaptainComposer({
     );
   }
   const text = draft.prompt;
+  const from = text.split("\n", 1)[0] ?? "";
+  const split = text.indexOf("\n\n");
+  const sender =
+    !plainText &&
+    split > from.length &&
+    text
+      .slice(from.length + 1, split)
+      .split("\n")
+      .every((line) => line.startsWith("> "))
+      ? peers.find((peer) => gt`From ${{ name: peer.name }}` === from)
+      : undefined;
+  const quote = sender ? text.slice(0, split + 2) : "";
+  const instruction = text.slice(quote.length);
+  const invalid = text.length > 0 ? getComposerPromptLengthValidationMessage(text, m) : null;
+  const canSend = !invalid && !busy && !!instruction.trim();
   function suggest(prompt: string) {
     setPrompt(threadRef, prompt);
     composer.current?.focus();
   }
   async function send() {
-    if (!text.trim() || busy || readComposerDraftPrompt(threadRef) !== text) return;
+    if (!canSend || readComposerDraftPrompt(threadRef) !== text) return;
     if (!(await onSend(text))) return;
-    if (readComposerDraftPrompt(threadRef) === text) setPrompt(threadRef, "");
+    if (readComposerDraftPrompt(threadRef) === text) {
+      setPrompt(threadRef, "");
+      setPlainText(false);
+    }
   }
   return (
     <div className="rounded-2xl border border-input bg-card shadow-xs transition-[border-color,box-shadow] focus-within:border-ring/70 focus-within:ring-inset focus-within:ring-2 focus-within:ring-ring/15">
+      {sender && (
+        <div className="mx-2 mt-2 flex items-start gap-2 rounded-xl bg-muted/70 px-3 py-2.5">
+          <CaptainAvatar avatar={sender.avatar} size={28} />
+          <details className="group min-w-0 flex-1">
+            <summary className="cursor-pointer list-none rounded-sm focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
+              <span className="flex min-w-0 items-center gap-1.5 text-xs font-medium">
+                <span className="truncate">{from}</span>
+                <ChevronDownIcon className="size-3.5 shrink-0 text-muted-foreground group-open:rotate-180" />
+              </span>
+              <span className="mt-1 line-clamp-2 text-xs leading-relaxed text-muted-foreground wrap-anywhere group-open:hidden">
+                {quote
+                  .slice(from.length + 3, from.length + 540)
+                  .replaceAll("\n> ", "\n")
+                  .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")}
+              </span>
+            </summary>
+            <p className="mt-2 max-h-52 overflow-auto text-xs leading-relaxed whitespace-pre-wrap wrap-anywhere">
+              {quote.slice(from.length + 3).replaceAll("\n> ", "\n")}
+            </p>
+          </details>
+          <Button
+            size="icon-xs"
+            variant="ghost-muted"
+            aria-label={gt`Edit as text`}
+            disabled={busy}
+            onClick={() => {
+              setPlainText(true);
+              composer.current?.focus();
+            }}
+          >
+            <PencilIcon />
+          </Button>
+          <Button
+            size="icon-xs"
+            variant="ghost-muted"
+            aria-label={gt`Remove quote`}
+            disabled={busy}
+            onClick={() => {
+              setPrompt(threadRef, instruction);
+              composer.current?.focus();
+            }}
+          >
+            <XIcon />
+          </Button>
+        </div>
+      )}
       <textarea
         ref={composer}
         rows={2}
-        value={text}
+        value={instruction}
         readOnly={busy}
-        onChange={(event) => setPrompt(threadRef, event.target.value)}
+        onChange={(event) => setPrompt(threadRef, quote + event.target.value)}
         aria-label={ask}
-        placeholder={ask + "…"}
+        placeholder={sender ? gt`What should ${{ name }} do next?` : ask + "…"}
         className="block max-h-64 min-h-18 w-full resize-none [field-sizing:content] rounded-t-2xl bg-transparent px-4 pt-3 text-base leading-relaxed outline-none placeholder:text-muted-foreground sm:text-sm"
         onKeyDown={(event) => {
           if (
@@ -77,6 +156,11 @@ export function CaptainComposer({
           void send();
         }}
       />
+      {invalid && (
+        <p role="alert" className="px-4 pt-2 text-sm text-destructive">
+          {invalid}
+        </p>
+      )}
       <div className="flex items-end gap-1 p-2">
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1">
           {!text.trim() ? (
@@ -121,7 +205,7 @@ export function CaptainComposer({
         </div>
         <Button
           size={queue ? "sm-pill" : "icon-sm-pill"}
-          disabled={busy || !text.trim()}
+          disabled={!canSend}
           aria-label={sendLabel}
           title={sendLabel}
           onClick={() => void send()}

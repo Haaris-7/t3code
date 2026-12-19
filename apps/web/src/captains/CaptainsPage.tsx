@@ -228,10 +228,10 @@ function Roster({ environmentId, online }: { environmentId: EnvironmentId; onlin
                 const target = scopeThreadRef(environmentId, id);
                 const from = gt`From ${{ name: selected.name }}`;
                 const quotation = `${from}\n> ${text.replaceAll("\n", "\n> ")}\n\n`;
-                const prompt = [readComposerDraftPrompt(target), quotation]
-                  .filter(Boolean)
-                  .join("\n\n");
-                useComposerDraftStore.getState().setPrompt(target, prompt);
+                const prompt = readComposerDraftPrompt(target) ?? "";
+                if (!prompt.startsWith(quotation)) {
+                  useComposerDraftStore.getState().setPrompt(target, quotation + prompt);
+                }
                 select(id);
               }}
               environmentId={environmentId}

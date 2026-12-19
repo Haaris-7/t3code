@@ -265,6 +265,7 @@ export function CaptainStation({
                   <CaptainComposer
                     threadRef={ref}
                     name={name}
+                    peers={recipients}
                     busy={busy}
                     queue={Boolean(captain.activeRunId || captain.status === "queued")}
                     onSend={(text) => run(() => actions.send(environmentId, threadId, text))}
