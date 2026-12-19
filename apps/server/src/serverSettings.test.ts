@@ -241,6 +241,24 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
           yield* fs.readFileString(config.settingsPath),
         );
         assert.deepEqual(saved.captains, [{ ...profile, enabled: false }, second]);
+        const rejected = yield* Effect.flip(
+          service.updateSettings({
+            expectedCaptain: profile,
+            setCaptain: { ...profile, memory: "Stale edit" },
+          }),
+        );
+        assert.equal(rejected.operation, "captain-changed");
+        yield* Effect.flip(
+          service.updateSettings({ expectedCaptain: profile, removeCaptain: profile.threadId }),
+        );
+        const latest = { ...profile, enabled: false };
+        yield* service.updateSettings({ expectedCaptain: latest, removeCaptain: profile.threadId });
+        yield* Effect.flip(
+          service.updateSettings({ expectedCaptain: latest, setCaptain: profile }),
+        );
+        yield* service.updateSettings({ expectedCaptain: null, setCaptain: profile });
+        yield* service.updateSettings({ expectedCaptain: null, setCaptain: profile });
+        assert.deepEqual((yield* service.getSettings).captains, [second, profile]);
         yield* sql`
           UPDATE orchestration_v2_projection_threads SET deleted_at = '2026-12-19T00:00:00Z'
           WHERE thread_id = ${profile.threadId}

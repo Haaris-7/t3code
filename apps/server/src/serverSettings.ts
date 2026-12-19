@@ -1514,6 +1514,18 @@ const make = Effect.gen(function* () {
             cause: parseFailure.value,
           });
         }
+        if (patch.expectedCaptain !== undefined) {
+          const threadId = patch.setCaptain?.threadId ?? patch.removeCaptain;
+          const stored = current.captains.find((profile) => profile.threadId === threadId) ?? null;
+          if (
+            !threadId ||
+            (patch.setCaptain && patch.removeCaptain) ||
+            (!Equal.equals(stored, patch.expectedCaptain) &&
+              !Equal.equals(stored, patch.setCaptain ?? null))
+          ) {
+            return yield* new ServerSettingsError({ settingsPath, operation: "captain-changed" });
+          }
+        }
         if (patch.setCaptain !== undefined) {
           const [thread] = yield* sql`
             SELECT thread_id FROM orchestration_v2_projection_threads

@@ -2218,6 +2218,7 @@ export const resolveIdleCompaction = (
 };
 
 export const ServerSettingsOperation = Schema.Literals([
+  "captain-changed",
   "normalize",
   "check-exists",
   "create-provider-instance",
@@ -2256,6 +2257,9 @@ export class ServerSettingsError extends Schema.TaggedError<ServerSettingsError>
   },
 ) {
   override get message(): string {
+    if (this.operation === "captain-changed") {
+      return "This Captain changed elsewhere. Reopen the Captain before trying again.";
+    }
     if (this.operation === "write-managed-setting") {
       return `${this.managedSetting ?? "This setting"} is managed by ${this.managedBy ?? "your organization"} and cannot be changed.`;
     }
@@ -2290,6 +2294,7 @@ const ModelSelectionPatch = Schema.Struct({
 export const ServerSettingsPatch = Schema.Struct({
   setCaptain: Schema.optionalKey(CaptainProfile),
   removeCaptain: Schema.optionalKey(ThreadId),
+  expectedCaptain: Schema.optionalKey(Schema.NullOr(CaptainProfile)),
   rememberCodexMcpToolApproval: Schema.optionalKey(CodexMcpToolApproval),
   revokeCodexMcpToolApprovals: Schema.optionalKey(Schema.Array(CodexMcpToolApproval)),
   setModelFavorites: Schema.optionalKey(

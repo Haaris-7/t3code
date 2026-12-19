@@ -447,6 +447,7 @@ export function applyServerSettingsPatch(
     projectScriptOverrides: _legacyScripts,
     setCaptain,
     removeCaptain,
+    expectedCaptain: _expectedCaptain,
     ...patchForMerge
   } = patch;
   let codexMcpToolApprovals = current.codexMcpToolApprovals;
