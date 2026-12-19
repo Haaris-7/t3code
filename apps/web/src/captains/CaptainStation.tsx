@@ -418,7 +418,11 @@ export function CaptainStation({
                       ))
                     )
                       return;
-                    await actions.save(environmentId, { ...profile, enabled: !profile.enabled });
+                    await actions.save(
+                      environmentId,
+                      { ...profile, enabled: !profile.enabled },
+                      profile,
+                    );
                   })
                 }
               >
@@ -436,7 +440,7 @@ export function CaptainStation({
                         { variant: "destructive" },
                       )
                     ) {
-                      await actions.remove(environmentId, threadId);
+                      await actions.remove(environmentId, profile);
                       onRemove();
                     }
                   })
@@ -457,7 +461,7 @@ export function CaptainStation({
           onClose={() => setMemoryAddition(null)}
           onSave={async (memory) => {
             if (!canEdit) return;
-            if (await run(() => actions.save(environmentId, { ...profile, memory }))) {
+            if (await run(() => actions.save(environmentId, { ...profile, memory }, profile))) {
               setMemoryAddition(null);
               toastManager.add({ type: "success", title: gt`Memory updated` });
             }

@@ -318,10 +318,13 @@ export function useCaptainActions() {
     environmentId: EnvironmentId,
     threadId: ThreadId,
     profile: CaptainProfile | null,
+    expectedCaptain: CaptainProfile | null,
     onUncertainSave?: () => void,
   ) {
     requireProfileWriteAccess(environmentId, threadId);
-    const patch = profile ? { setCaptain: profile } : { removeCaptain: threadId };
+    const patch = profile
+      ? { setCaptain: profile, expectedCaptain }
+      : { removeCaptain: threadId, expectedCaptain };
     const result = await updateSettings({ environmentId, input: { patch } });
     if (result._tag === "Failure" && isAtomCommandOutcomeUnknown(result)) {
       const confirmation = await readSettings({ environmentId, input: {} });
@@ -380,7 +383,7 @@ export function useCaptainActions() {
 
       let saveMayHaveLanded = false;
       try {
-        await persistProfile(environmentId, threadId, captain, () => {
+        await persistProfile(environmentId, threadId, captain, null, () => {
           saveMayHaveLanded = true;
         });
       } catch (error) {
@@ -410,15 +413,19 @@ export function useCaptainActions() {
       return threadId;
     },
 
-    async save(environmentId: EnvironmentId, profile: CaptainProfile): Promise<void> {
+    async save(
+      environmentId: EnvironmentId,
+      profile: CaptainProfile,
+      expectedCaptain: CaptainProfile | null,
+    ): Promise<void> {
       const captain = decodeProfile(profile);
       requireProfileWriteAccess(environmentId, captain.threadId);
       await requireThread(environmentId, captain.threadId);
-      await persistProfile(environmentId, captain.threadId, captain);
+      await persistProfile(environmentId, captain.threadId, captain, expectedCaptain);
     },
 
-    async remove(environmentId: EnvironmentId, threadId: ThreadId): Promise<void> {
-      await persistProfile(environmentId, threadId, null);
+    async remove(environmentId: EnvironmentId, profile: CaptainProfile): Promise<void> {
+      await persistProfile(environmentId, profile.threadId, null, profile);
     },
 
     send: sendMessage,

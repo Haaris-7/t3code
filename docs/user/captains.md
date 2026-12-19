@@ -26,6 +26,8 @@ The briefing and the full thread share a draft. Open the thread to attach files 
 
 Edit **Memory** to keep project conventions and decisions available on future turns. Choose **Add to memory** from the update menu or an expanded worker report, then trim the text and save. Notes and role instructions live in the environment's settings and are supplied to the provider. Treat them as shared configuration. Keep secrets out of them.
 
+If two people edit different fields, the profile editor keeps both changes. If the same field changes elsewhere, copy your draft before choosing **Reload**. It restores the conflicting fields and keeps your other edits.
+
 Under **Schedules**, add a name and a prompt, choose a time and select the days to run. The time you enter uses the server’s time zone. The next run appears in your local time. Keep the server running for scheduled messages to go out.
 
 You can edit, pause and resume check-ins here. Editing a paused check-in keeps it paused. Select its title to open the full task settings.

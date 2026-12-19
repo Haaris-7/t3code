@@ -110,6 +110,19 @@ function availablePresetName(name: string, profiles: readonly CaptainProfile[]) 
   return `${name} ${number}`;
 }
 
+function useProfileEdit<T extends string>(saved: T | undefined) {
+  const [edit, setEdit] = useState<{ original: T | undefined; value: T } | null>(null);
+  const change = (value: T | null) => {
+    setEdit((previous) => {
+      if (value === null || value === saved) return null;
+      const original = previous === null || previous.value === saved ? saved : previous.original;
+      return { original, value };
+    });
+  };
+  const conflict = edit !== null && edit.original !== saved && edit.value !== saved;
+  return [edit?.value ?? null, change, conflict] as const;
+}
+
 function CaptainRolePresets({
   selected,
   disabled,
@@ -330,8 +343,8 @@ function CaptainEditorForm({
   const threadId = profile?.threadId ?? promoteId;
   const creating = threadId === undefined;
   const profiles = useCaptainProfiles(environmentId);
-  const savedProfile =
-    profile && (profiles.find((candidate) => candidate.threadId === threadId) ?? profile);
+  const latest = profile && profiles.find((candidate) => candidate.threadId === threadId);
+  const savedProfile = latest ?? profile;
   const promotedTitle = useQuietThreadShellSelector(
     promoteId ? scopeThreadRef(environmentId, promoteId) : null,
     (thread) => thread?.title,
@@ -345,12 +358,24 @@ function CaptainEditorForm({
   const defaultIsolation = savedProfile?.isolation ?? "shared";
   const defaultMaxWorkers = String(savedProfile?.maxWorkers ?? 4);
   const [preset, setPreset] = useState<RolePreset | null>(startingPreset);
-  const [avatarOverride, setAvatar] = useState<string | null>(null);
-  const [nameOverride, setName] = useState<string | null>(null);
-  const [missionOverride, setMission] = useState<string | null>(null);
-  const [memoryOverride, setMemory] = useState<string | null>(null);
-  const [isolationOverride, setIsolation] = useState<CaptainProfile["isolation"] | null>(null);
-  const [workersOverride, setMaxWorkers] = useState<string | null>(null);
+  const [avatarOverride, setAvatar, avatarConflict] = useProfileEdit(savedProfile?.avatar);
+  const [nameOverride, setName, nameConflict] = useProfileEdit(savedProfile?.name);
+  const [missionOverride, setMission, missionConflict] = useProfileEdit(savedProfile?.mission);
+  const [memoryOverride, setMemory, memoryConflict] = useProfileEdit(savedProfile?.memory);
+  const [isolationOverride, setIsolation, isolationConflict] = useProfileEdit(
+    savedProfile?.isolation,
+  );
+  const [workersOverride, setMaxWorkers, workersConflict] = useProfileEdit(
+    savedProfile?.maxWorkers.toString(),
+  );
+  const removed = profile !== undefined && latest === undefined;
+  const conflict =
+    avatarConflict ||
+    nameConflict ||
+    missionConflict ||
+    memoryConflict ||
+    isolationConflict ||
+    workersConflict;
   const [advancedOpen, setAdvancedOpen] = useState(Boolean(profile));
   const [submitted, setSubmitted] = useState(false);
   const [confirmation, setConfirmation] = useState<"discard" | RolePreset | null>(null);
@@ -426,9 +451,19 @@ function CaptainEditorForm({
     else onClose();
   }
 
+  function reloadProfile() {
+    if (avatarConflict) setAvatar(null);
+    if (nameConflict) setName(null);
+    if (missionConflict) setMission(null);
+    if (memoryConflict) setMemory(null);
+    if (isolationConflict) setIsolation(null);
+    if (workersConflict) setMaxWorkers(null);
+    setError(null);
+  }
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (savingRef.current || confirmation) return;
+    if (savingRef.current || confirmation || removed || conflict) return;
     if (invalidField) {
       const form = event.currentTarget;
       flushSync(() => {
@@ -459,7 +494,7 @@ function CaptainEditorForm({
     let savedThreadId: ThreadId | undefined;
     try {
       if (threadId !== undefined) {
-        await actions.save(environmentId, { ...draft, threadId });
+        await actions.save(environmentId, { ...draft, threadId }, latest ?? null);
         savedThreadId = threadId;
       } else if (project && model && runtimeOption) {
         savedThreadId = await actions.create(
@@ -816,7 +851,20 @@ function CaptainEditorForm({
           </form>
         </DialogPanel>
         <DialogFooter className="flex-row flex-wrap items-center justify-end">
-          {error ? (
+          {!saving && (removed || conflict) ? (
+            <div role="alert" className="flex w-full flex-wrap items-center gap-2 text-sm">
+              <p className="min-w-48 flex-1 text-warning-foreground">
+                {removed
+                  ? gt`This Captain was removed. Copy any edits you want to keep before closing.`
+                  : gt`This Captain changed elsewhere. Copy any edits you want to keep before reloading.`}
+              </p>
+              {!removed && (
+                <Button type="button" variant="outline" onClick={reloadProfile}>
+                  <T>Reload</T>
+                </Button>
+              )}
+            </div>
+          ) : error ? (
             <p role="alert" className="w-full wrap-anywhere text-sm text-destructive-foreground">
               {error}
             </p>
@@ -836,7 +884,13 @@ function CaptainEditorForm({
           >
             <T>Cancel</T>
           </Button>
-          <Button type="submit" size="multiline" form={formId} disabled={saving} aria-busy={saving}>
+          <Button
+            type="submit"
+            size="multiline"
+            form={formId}
+            disabled={saving || removed || conflict}
+            aria-busy={saving}
+          >
             {saving ? (
               <T>Saving…</T>
             ) : profile ? (
