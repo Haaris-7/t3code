@@ -180,7 +180,7 @@ export function CaptainStation({
   const [scheduling, setScheduling] = useState(false);
   const [showAll, setShowAll] = useState(false);
   const composer = useRef<HTMLTextAreaElement>(null);
-  useOpenThreadFamily(ref, !captain);
+  useOpenThreadFamily(ref, true);
   const projection = useThreadProjection(ref)?.projection;
   const latest =
     projection?.messages.findLast(
