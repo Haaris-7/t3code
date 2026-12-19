@@ -52,8 +52,8 @@ describe("Captain settings", () => {
   };
 
   it("requires orchestration authority to write profile instructions", () => {
-    const patch = decodeServerSettingsPatch({ captains: [profile] });
-    expect(patch.captains).toEqual([profile]);
+    const patch = decodeServerSettingsPatch({ setCaptain: profile });
+    expect(patch.setCaptain).toEqual(profile);
     expect(requiredScopesForServerSettingsPatch(patch)).toEqual([
       "settings:write",
       "orchestration:operate",
@@ -70,9 +70,9 @@ describe("Captain settings", () => {
       { maxWorkers: 1.5 },
       { maxWorkers: 13 },
     ]) {
-      expect(() => decodeServerSettingsPatch({ captains: [{ ...profile, ...invalid }] })).toThrow();
+      expect(() => decodeServerSettingsPatch({ setCaptain: { ...profile, ...invalid } })).toThrow();
     }
-    expect(() => decodeServerSettingsPatch({ captains: [profile, profile] })).toThrow();
+    expect(() => decodeServerSettings({ captains: [profile, profile] })).toThrow();
   });
 });
 

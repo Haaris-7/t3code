@@ -445,6 +445,8 @@ export function applyServerSettingsPatch(
     projectAgentBrowserAccessOverrides: _legacyBrowserAccess,
     projectAutoPullOverrides: _legacyAutoPull,
     projectScriptOverrides: _legacyScripts,
+    setCaptain,
+    removeCaptain,
     ...patchForMerge
   } = patch;
   let codexMcpToolApprovals = current.codexMcpToolApprovals;
@@ -548,9 +550,16 @@ export function applyServerSettingsPatch(
     };
   }
   const next = deepMerge(current, patchForMerge);
+  let captains = current.captains;
+  if (setCaptain) {
+    const index = captains.findIndex((profile) => profile.threadId === setCaptain.threadId);
+    captains = index < 0 ? [...captains, setCaptain] : captains.with(index, setCaptain);
+  }
+  if (removeCaptain) captains = captains.filter((profile) => profile.threadId !== removeCaptain);
   const disabled = next.disabledAgentMcpServers;
   const nextWithReplacementsBase = {
     ...next,
+    captains,
     disabledAgentMcpServers:
       !setAgentMcpServerOff ||
       disabled.includes(setAgentMcpServerOff.name) === setAgentMcpServerOff.off

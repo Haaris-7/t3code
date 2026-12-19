@@ -544,7 +544,7 @@ const layerProjectDeletionTest = Layer.mergeAll(
   Layer.provide(layerCheckpointStoreTest),
   // Exposed so tests can reach the attachments directory that resource cleanup removes from.
   Layer.provideMerge(layerServerConfig),
-  Layer.provide(ServerSettings.layerTest()),
+  Layer.provideMerge(ServerSettings.layerTest()),
   Layer.provide(layerTestProviderInstanceRegistry),
   Layer.provideMerge(layerPlatformTest),
 );
@@ -654,6 +654,19 @@ it.layer(layerProjectDeletionTest)("project deletion during thread commands", (i
           bound.id,
         );
 
+        const settings = yield* ServerSettings.ServerSettingsService;
+        yield* settings.updateSettings({
+          setCaptain: {
+            threadId,
+            name: "Atlas",
+            mission: "Check in",
+            avatar: "atlas",
+            memory: "Notes",
+            enabled: true,
+            isolation: "shared",
+            maxWorkers: 2,
+          },
+        });
         if (deletion === "thread") {
           yield* orchestrator.dispatch({
             type: "thread.delete",
@@ -668,6 +681,7 @@ it.layer(layerProjectDeletionTest)("project deletion during thread commands", (i
           });
         }
         yield* worker.drain();
+        assert.deepEqual((yield* settings.getSettings).captains, []);
         const remainingIds = (yield* tasks.list()).tasks.map((task) => task.id);
         assert.notInclude(remainingIds, bound.id);
         assert.notInclude(remainingIds, webhook.id);
@@ -2141,18 +2155,16 @@ it.layer(layerTest)("OrchestrationV2LayerLive", (it) => {
       const settings = yield* ServerSettings.ServerSettingsService;
       const threadId = ThreadId.make("runtime-captain-limit");
       yield* settings.updateSettings({
-        captains: [
-          {
-            threadId,
-            name: "Release Captain",
-            avatar: "🧭",
-            mission: "Coordinate the release.",
-            memory: "",
-            isolation: "shared",
-            maxWorkers: 1,
-            enabled: true,
-          },
-        ],
+        setCaptain: {
+          threadId,
+          name: "Release Captain",
+          avatar: "🧭",
+          mission: "Coordinate the release.",
+          memory: "",
+          isolation: "shared",
+          maxWorkers: 1,
+          enabled: true,
+        },
       });
       yield* orchestrator.dispatch({
         type: "thread.create",
@@ -2202,7 +2214,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive", (it) => {
       assert.lengthOf(results.filter(Exit.isSuccess), 1);
       assert.lengthOf((yield* orchestrator.getThreadProjection(threadId)).subagents, 1);
 
-      yield* settings.updateSettings({ captains: [] });
+      yield* settings.updateSettings({ removeCaptain: threadId });
       yield* delegate(tasks[results.findIndex(Exit.isFailure)]!);
       assert.lengthOf((yield* orchestrator.getThreadProjection(threadId)).subagents, 2);
     }),

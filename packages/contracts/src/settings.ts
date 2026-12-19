@@ -2288,7 +2288,8 @@ const ModelSelectionPatch = Schema.Struct({
 });
 
 export const ServerSettingsPatch = Schema.Struct({
-  captains: Schema.optionalKey(CaptainProfiles),
+  setCaptain: Schema.optionalKey(CaptainProfile),
+  removeCaptain: Schema.optionalKey(ThreadId),
   rememberCodexMcpToolApproval: Schema.optionalKey(CodexMcpToolApproval),
   revokeCodexMcpToolApprovals: Schema.optionalKey(Schema.Array(CodexMcpToolApproval)),
   setModelFavorites: Schema.optionalKey(
@@ -2582,7 +2583,9 @@ export function requiredScopesForServerSettingsPatch(
     ...(changesProviders ? [AuthProvidersManageScope] : []),
     ...(changesAccess ? [AuthAccessWriteScope] : []),
     // Saving a script is choosing a command for the host to run, wherever the patch carries it.
-    ...(carriesProjectScripts(patch) || patch.captains !== undefined
+    ...(carriesProjectScripts(patch) ||
+    patch.setCaptain !== undefined ||
+    patch.removeCaptain !== undefined
       ? [AuthOrchestrationOperateScope]
       : []),
   ];

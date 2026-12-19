@@ -43,23 +43,7 @@ const getSettings = createEnvironmentRpcCommand(connectionAtomRuntime, {
 const decodeProfile = Schema.decodeUnknownSync(CaptainProfile);
 const EMPTY_PROFILES: readonly CaptainProfile[] = [];
 const EMPTY_TASKS: readonly ScheduledTask[] = [];
-const PROFILE_WRITE_SCOPES = requiredScopesForServerSettingsPatch({ captains: EMPTY_PROFILES });
 const selectProfiles = (config: ServerConfig | null) => config?.settings.captains ?? EMPTY_PROFILES;
-
-const pendingProfileUpdates = new Map<EnvironmentId, Promise<void>>();
-
-async function serializeProfileUpdate(environmentId: EnvironmentId, update: () => Promise<void>) {
-  const previous = pendingProfileUpdates.get(environmentId) ?? Promise.resolve();
-  const current = previous.catch(() => {}).then(update);
-  pendingProfileUpdates.set(environmentId, current);
-  try {
-    await current;
-  } finally {
-    if (pendingProfileUpdates.get(environmentId) === current) {
-      pendingProfileUpdates.delete(environmentId);
-    }
-  }
-}
 
 function valueOrThrow<A, E>(result: AtomCommandResult<A, E>): A {
   if (result._tag === "Failure") throw squashAtomCommandFailure(result);
@@ -102,8 +86,8 @@ export function useCaptainActions() {
     reportFailure: false,
   });
 
-  function requireProfileWriteAccess(environmentId: EnvironmentId) {
-    const denied = PROFILE_WRITE_SCOPES.find(
+  function requireProfileWriteAccess(environmentId: EnvironmentId, threadId: ThreadId) {
+    const denied = requiredScopesForServerSettingsPatch({ removeCaptain: threadId }).find(
       (scope) => !readEnvironmentScope(environmentId, scope),
     );
     if (denied !== undefined) {
@@ -128,35 +112,22 @@ export function useCaptainActions() {
     profile: CaptainProfile | null,
     onUncertainSave?: () => void,
   ) {
-    await serializeProfileUpdate(environmentId, async () => {
-      requireProfileWriteAccess(environmentId);
-      const { captains } = valueOrThrow(await readSettings({ environmentId, input: {} }));
-      const existing = captains.find((captain) => captain.threadId === threadId);
-      if (Equal.equals(existing ?? null, profile)) return;
-
-      const next =
-        profile === null
-          ? captains.filter((captain) => captain.threadId !== threadId)
-          : existing === undefined
-            ? [...captains, profile]
-            : captains.map((captain) => (captain.threadId === threadId ? profile : captain));
-      const result = await updateSettings({ environmentId, input: { patch: { captains: next } } });
-      if (result._tag === "Failure" && isAtomCommandOutcomeUnknown(result)) {
-        const confirmation = await readSettings({ environmentId, input: {} });
-        if (confirmation._tag === "Success") {
-          const saved = confirmation.value.captains.find(
-            (captain) => captain.threadId === threadId,
-          );
-          if (Equal.equals(saved ?? null, profile)) return;
-        }
-        onUncertainSave?.();
+    requireProfileWriteAccess(environmentId, threadId);
+    const patch = profile ? { setCaptain: profile } : { removeCaptain: threadId };
+    const result = await updateSettings({ environmentId, input: { patch } });
+    if (result._tag === "Failure" && isAtomCommandOutcomeUnknown(result)) {
+      const confirmation = await readSettings({ environmentId, input: {} });
+      if (confirmation._tag === "Success") {
+        const saved = confirmation.value.captains.find((captain) => captain.threadId === threadId);
+        if (Equal.equals(saved ?? null, profile)) return;
       }
-      const saved = valueOrThrow(result).captains.find((captain) => captain.threadId === threadId);
-      if (!Equal.equals(saved ?? null, profile)) {
-        if (saved !== undefined) onUncertainSave?.();
-        throw new Error(m(msg("The environment did not save the requested Captain profile.")));
-      }
-    });
+      onUncertainSave?.();
+    }
+    const saved = valueOrThrow(result).captains.find((captain) => captain.threadId === threadId);
+    if (!Equal.equals(saved ?? null, profile)) {
+      if (saved !== undefined) onUncertainSave?.();
+      throw new Error(m(msg("The environment did not save the requested Captain profile.")));
+    }
   }
 
   return {
@@ -167,8 +138,8 @@ export function useCaptainActions() {
       profile: Omit<CaptainProfile, "threadId">,
       runtimeMode: RuntimeMode,
     ): Promise<ThreadId> {
-      requireProfileWriteAccess(environmentId);
       const threadId = newThreadId();
+      requireProfileWriteAccess(environmentId, threadId);
       const captain = decodeProfile({ ...profile, threadId });
       const title = captain.name.trim();
       if (title.length === 0) throw new Error(m(msg("Enter a name for the Captain.")));
@@ -233,7 +204,7 @@ export function useCaptainActions() {
 
     async save(environmentId: EnvironmentId, profile: CaptainProfile): Promise<void> {
       const captain = decodeProfile(profile);
-      requireProfileWriteAccess(environmentId);
+      requireProfileWriteAccess(environmentId, captain.threadId);
       await requireThread(environmentId, captain.threadId);
       await persistProfile(environmentId, captain.threadId, captain);
     },

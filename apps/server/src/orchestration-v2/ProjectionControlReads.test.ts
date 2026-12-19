@@ -401,18 +401,16 @@ it.effect("controls and replies read only their exact durable targets", () =>
       const reply = yield* RuntimeRequestService.RuntimeRequestServiceV2;
       const settings = yield* ServerSettings.ServerSettingsService;
       yield* settings.updateSettings({
-        captains: [
-          {
-            threadId,
-            name: "Release Captain",
-            avatar: "🧭",
-            mission: "Coordinate the release.",
-            memory: "Review the deployment diff.",
-            isolation: "shared",
-            maxWorkers: 2,
-            enabled: true,
-          },
-        ],
+        setCaptain: {
+          threadId,
+          name: "Release Captain",
+          avatar: "🧭",
+          mission: "Coordinate the release.",
+          memory: "Review the deployment diff.",
+          isolation: "shared",
+          maxWorkers: 2,
+          enabled: true,
+        },
       });
       const interrupt = control.interrupt({
         threadId,

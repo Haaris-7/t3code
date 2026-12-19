@@ -647,6 +647,12 @@ export const layerExecutor: Layer.Layer<
               );
           case "scheduled-tasks.cleanup":
             return resourceCleanup.cleanupScheduledTasks(effect.threadId).pipe(
+              Effect.andThen(settings.getSettings),
+              Effect.flatMap((current) =>
+                current.captains.some((profile) => profile.threadId === effect.threadId)
+                  ? settings.updateSettings({ removeCaptain: effect.threadId }).pipe(Effect.asVoid)
+                  : Effect.void,
+              ),
               Effect.mapError(
                 (cause) =>
                   new OrchestrationEffectExecutionError({

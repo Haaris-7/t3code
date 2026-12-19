@@ -214,18 +214,25 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
 
         assert.deepEqual((yield* service.getSettings).captains, []);
         const changes = yield* service.subscribeChanges;
-        yield* service.updateSettings(yield* decodeServerSettingsPatch({ captains: [profile] }));
+        yield* service.updateSettings(yield* decodeServerSettingsPatch({ setCaptain: profile }));
         assert.deepEqual(Option.getOrThrow(yield* Stream.runHead(changes)).captains, [profile]);
-        yield* service.updateSettings({ captains: [{ ...profile, enabled: false }] });
+        const second = { ...profile, threadId: ThreadId.make("second") };
+        yield* Effect.all(
+          [
+            service.updateSettings({ setCaptain: second }),
+            service.updateSettings({ setCaptain: { ...profile, enabled: false } }),
+          ],
+          { concurrency: "unbounded" },
+        );
         const saved = yield* decodeServerSettingsJson(
           yield* fs.readFileString(config.settingsPath),
         );
-        assert.deepEqual(saved.captains, [{ ...profile, enabled: false }]);
-        yield* service.updateSettings({ captains: [] });
+        assert.deepEqual(saved.captains, [{ ...profile, enabled: false }, second]);
+        yield* service.updateSettings({ removeCaptain: profile.threadId });
         const removed = yield* decodeServerSettingsJson(
           yield* fs.readFileString(config.settingsPath),
         );
-        assert.deepEqual(removed.captains, []);
+        assert.deepEqual(removed.captains, [second]);
       }),
     ).pipe(Effect.provide(layerServerSettings())),
   );
