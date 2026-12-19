@@ -206,9 +206,8 @@ export function CaptainStation({
         description:
           error instanceof Error ? error.message : gt`Check your connection and try again.`,
       });
-    } finally {
-      setBusy(false);
     }
+    setBusy(false);
   }
   function send() {
     if (!canOperate || !draft.trim() || !profile.enabled || !captain) return;
