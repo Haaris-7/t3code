@@ -29,7 +29,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { useOpenThreadFamily } from "../components/ThreadRouteView";
-import { threadRelationshipStatusLabel } from "../components/chat/ThreadRelationshipIcon";
+import { CaptainCrew } from "./CaptainCrew";
 import ChatMarkdown from "../components/ChatMarkdown";
 import { Button } from "../components/ui/button";
 import {
@@ -172,7 +172,6 @@ export function CaptainStation({
   const [busy, setBusy] = useState(false);
 
   const [scheduling, setScheduling] = useState(false);
-  const [showAll, setShowAll] = useState(false);
   useOpenThreadFamily(ref, true);
   const projection = useThreadProjection(ref)?.projection;
   const latest =
@@ -182,14 +181,6 @@ export function CaptainStation({
         (message.role === "assistant" ||
           (message.role === "user" && (message.createdBy === "user" || message.scheduledTaskId))),
     ) ?? captain?.latestVisibleMessage;
-  const remoteCrew =
-    projection?.subagents.flatMap((agent) =>
-      agent.remoteChild ? [{ agent, child: agent.remoteChild }] : [],
-    ) ?? [];
-  const crewSize = crew.length + remoteCrew.length;
-  const reports = new Map(
-    projection?.subagents.map((worker) => [worker.childThreadId, worker.result || worker.progress]),
-  );
   const plan = projection?.plans.findLast((item) => item.kind === "todo_list");
   const [expanded, setExpanded] = useState<string | null>(null);
   const needs = captain ? [captain, ...crew].filter(needsInput) : [];
@@ -406,73 +397,11 @@ export function CaptainStation({
               </ol>
             </details>
           )}
-          <section>
-            <h3 className="flex items-center gap-2 border-b pb-3 font-semibold tracking-tight">
-              <T>Crew</T>
-              <span className="text-sm font-normal text-muted-foreground">{crewSize}</span>
-            </h3>
-            {crewSize === 0 ? (
-              <p className="flex items-center gap-2 py-4 text-sm text-muted-foreground">
-                <UsersIcon className="size-4 shrink-0" />
-                <T>Delegated threads will appear here.</T>
-              </p>
-            ) : (
-              <div className="divide-y">
-                {(showAll ? crew : crew.slice(0, 6)).map((worker) => (
-                  <Link
-                    key={worker.id}
-                    to="/$environmentId/$threadId"
-                    params={{ environmentId, threadId: worker.id }}
-                    className="group flex items-center gap-3 py-3 hover:bg-muted/50"
-                  >
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-medium">{worker.title}</span>
-                      <span className="mt-1 block truncate text-xs text-muted-foreground">
-                        {reports.get(worker.id) ||
-                          worker.latestVisibleMessage?.text ||
-                          worker.branch ||
-                          worker.modelSelection.model}
-                      </span>
-                    </span>
-                    <Status thread={worker} />
-                    <ChevronRightIcon className="size-4 text-muted-foreground group-hover:text-foreground" />
-                  </Link>
-                ))}
-                {(showAll ? remoteCrew : remoteCrew.slice(0, Math.max(0, 6 - crew.length))).map(
-                  ({ agent, child }) => (
-                    <Link
-                      key={agent.id}
-                      to="/linked/$viaEnvironmentId/$linkedEnvironmentId/$linkedThreadId"
-                      params={{
-                        viaEnvironmentId: environmentId,
-                        linkedEnvironmentId: child.environmentId,
-                        linkedThreadId: child.threadId,
-                      }}
-                      className="flex items-center gap-3 py-3 hover:bg-muted/50"
-                    >
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-medium">
-                          {child.title || agent.title || child.label}
-                        </span>
-                        <span className="block truncate text-xs text-muted-foreground">
-                          {child.label} · {agent.result || agent.progress || agent.model}
-                        </span>
-                      </span>
-                      <span className="text-xs">
-                        {threadRelationshipStatusLabel(agent.status, m)}
-                      </span>
-                      <ChevronRightIcon className="size-4 text-muted-foreground" />
-                    </Link>
-                  ),
-                )}
-                {crewSize > 6 && (
-                  <Button variant="ghost" size="sm" onClick={() => setShowAll(!showAll)}>
-                    {showAll ? gt`Show fewer` : gt`Show all`}
-                  </Button>
-                )}
-              </div>
-            )}
-          </section>
+          <CaptainCrew
+            environmentId={environmentId}
+            crew={crew}
+            subagents={projection?.subagents ?? []}
+          />
         </div>
         <aside className="min-w-0 divide-y text-sm @3xl:border-l @3xl:pl-6">
           <section className="pb-5">

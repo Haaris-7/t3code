@@ -1,0 +1,550 @@
+import { subagentCardPreview } from "@t3tools/client-runtime/state/subagent-display";
+import { turnItemDetailRevision } from "@t3tools/client-runtime/work-log/item-detail";
+import type {
+  EnvironmentId,
+  OrchestrationV2Subagent,
+  OrchestrationV2ThreadProjection,
+  OrchestrationV2ThreadShell,
+} from "@t3tools/contracts";
+import { Link } from "@tanstack/react-router";
+import * as DateTime from "effect/DateTime";
+import * as Option from "effect/Option";
+import { T, useGT, useMessages } from "gt-react";
+import { ArrowUpRightIcon, CheckIcon, ChevronDownIcon, CopyIcon, UsersIcon } from "lucide-react";
+import { useId, useState } from "react";
+import ChatMarkdown from "../components/ChatMarkdown";
+import { RelativeTime } from "../components/RelativeTime";
+import { threadRelationshipStatusLabel } from "../components/chat/ThreadRelationshipIcon";
+import { Button } from "../components/ui/button";
+import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../components/ui/collapsible";
+import { Input } from "../components/ui/input";
+import {
+  Select,
+  SelectItem,
+  SelectPopup,
+  SelectTrigger,
+  SelectValue,
+} from "../components/ui/select";
+import { toastManager } from "../components/ui/toast";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "../components/ui/tooltip";
+import { useCopyToClipboard } from "../hooks/useCopyToClipboard";
+import { useClientSettings } from "../hooks/useSettings";
+import { cn } from "../lib/utils";
+import { linkedThreadRouteParams, linkedThreadSurface } from "../linkedThreadSurface";
+import { useQuietThreadProjection } from "../state/entities";
+import { useEnvironment } from "../state/environments";
+import { useLinkedThreadView } from "../state/linkedThreadView";
+import { useTurnItemDetail } from "../state/queries";
+import { useEnvironmentThread } from "../state/threads";
+import { textDirection } from "../textDirection";
+import { formatDateTimeTimestamp } from "../timestampFormat";
+import {
+  buildCrewRows,
+  crewFilters,
+  crewReportText,
+  type CrewFilter,
+  type CrewRow,
+} from "./captainCrewRows";
+
+const PAGE_SIZE = 12;
+
+function CrewThreadLink({ row, title }: { row: CrewRow; title: string }) {
+  const gt = useGT();
+  const target = row.workerRef ?? row.parentRef;
+  if (!target) return null;
+  const label = row.workerRef ? gt`Open thread` : gt`Open parent thread`;
+  const link = (
+    <Button
+      variant="ghost-muted"
+      size="sm-touch"
+      aria-label={
+        row.workerRef ? gt`Open thread for ${{ title }}` : gt`Open parent thread for ${{ title }}`
+      }
+      render={
+        row.remote && row.parentRef ? (
+          <Link
+            to="/linked/$viaEnvironmentId/$linkedEnvironmentId/$linkedThreadId"
+            params={linkedThreadRouteParams({
+              ...target,
+              viaEnvironmentId: row.parentRef.environmentId,
+            })}
+            preload={false}
+          />
+        ) : (
+          <Link to="/$environmentId/$threadId" params={target} preload={false} />
+        )
+      }
+    >
+      <span className="@md/crew:hidden">
+        <T>Open</T>
+      </span>
+      <span className="hidden @md/crew:inline">{label}</span>
+      <ArrowUpRightIcon aria-hidden />
+    </Button>
+  );
+  return (
+    <Tooltip>
+      <TooltipTrigger render={link} />
+      <TooltipPopup>{label}</TooltipPopup>
+    </Tooltip>
+  );
+}
+
+function CrewReportBody({ row, text, label }: { row: CrewRow; text: string; label: string }) {
+  const gt = useGT();
+  const { copyToClipboard, isCopied } = useCopyToClipboard({
+    onError: () => toastManager.add({ type: "error", title: gt`Could not copy the report` }),
+  });
+  return (
+    <div className="min-w-0">
+      <div className="mb-2 flex min-w-0 flex-wrap items-center justify-between gap-x-2">
+        <h4 className="text-xs font-semibold">{label}</h4>
+        <Button variant="ghost-muted" size="sm-touch" onClick={() => copyToClipboard(text)}>
+          {isCopied ? <CheckIcon /> : <CopyIcon />}
+          {isCopied ? gt`Copied` : gt`Copy report`}
+        </Button>
+        <span className="sr-only" role="status">
+          {isCopied ? gt`Report copied` : null}
+        </span>
+      </div>
+      <ChatMarkdown
+        className="min-w-0 text-sm wrap-anywhere"
+        text={text}
+        cwd={row.shell?.worktreePath ?? undefined}
+        threadRef={row.workerRef ?? row.parentRef ?? undefined}
+        headingLevelOffset={4}
+        parseRawHtml={false}
+      />
+    </div>
+  );
+}
+
+function CrewReportMessage({
+  row,
+  projection,
+  pending,
+  unavailable,
+}: {
+  row: CrewRow;
+  projection: OrchestrationV2ThreadProjection | null;
+  pending: boolean;
+  unavailable: boolean;
+}) {
+  const gt = useGT();
+  const runId = row.remote?.runId ?? row.shell?.latestRunId;
+  const reply = projection?.messages.findLast(
+    (message) =>
+      message.role === "assistant" &&
+      (runId == null || message.runId === runId) &&
+      message.text.trim(),
+  );
+  if (reply) return <CrewReportBody row={row} text={reply.text} label={gt`Latest reply`} />;
+  return (
+    <p className="text-sm text-muted-foreground" role="status">
+      {pending
+        ? gt`Loading report…`
+        : unavailable
+          ? gt`The report is unavailable. Try opening the thread.`
+          : gt`No report yet.`}
+    </p>
+  );
+}
+
+function CrewDirectReport({ row }: { row: CrewRow }) {
+  const thread = useEnvironmentThread(
+    row.workerRef?.environmentId ?? null,
+    row.workerRef?.threadId ?? null,
+  );
+  const projection = Option.getOrNull(thread.data);
+  const unavailable = thread.status === "deleted" || Option.isSome(thread.error);
+  return (
+    <CrewReportMessage
+      row={row}
+      projection={projection}
+      pending={!unavailable && projection === null}
+      unavailable={unavailable}
+    />
+  );
+}
+
+function CrewRemoteReport({
+  row,
+  remote,
+  via,
+}: {
+  row: CrewRow;
+  remote: NonNullable<CrewRow["remote"]>;
+  via: EnvironmentId;
+}) {
+  const connected = useEnvironment(remote.environmentId)?.connection.phase === "connected";
+  const surface = linkedThreadSurface({ ...remote, viaEnvironmentId: via, title: row.title });
+  const { view, error } = useLinkedThreadView(null, surface, !connected);
+  if (connected) return <CrewDirectReport row={row} />;
+  const projection = view?.thread.projection ?? null;
+  return (
+    <CrewReportMessage
+      row={row}
+      projection={projection}
+      pending={error == null && projection === null}
+      unavailable={error != null}
+    />
+  );
+}
+
+function CrewReport({ row }: { row: CrewRow }) {
+  const gt = useGT();
+  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
+  const timestamp = row.timestamp ? DateTime.formatIso(row.timestamp) : null;
+  const needsResult = row.agent?.resultOmitted === true;
+  const parent = useQuietThreadProjection(needsResult ? row.parentRef : null);
+  const item = parent?.projection.turnItems.findLast(
+    (item) => item.type === "subagent" && item.subagentId === row.agent?.id,
+  );
+  const result = useTurnItemDetail(
+    item?.type === "subagent" && row.parentRef
+      ? {
+          ...row.parentRef,
+          itemId: item.id,
+          revision: turnItemDetailRevision(item),
+        }
+      : null,
+  );
+  const restoredItem = result.data?.item;
+  const completeResult =
+    restoredItem?.type === "subagent" ? crewReportText(restoredItem.result) : null;
+  const reported = completeResult ?? row.result;
+  const showProgress = Boolean(row.progress && (row.group === "active" || !reported));
+  const report = showProgress ? row.progress : reported;
+  const loading = needsResult && result.isPending && completeResult === null;
+  const partial = needsResult && !showProgress && completeResult === null && reported !== null;
+  return (
+    <div className="mx-1 mb-3 min-w-0 space-y-3 border-s-2 border-border ps-3 pe-2 @md/crew:ps-4">
+      {(row.remote || row.model || row.shell?.branch || timestamp) && (
+        <dl className="flex flex-wrap gap-x-4 gap-y-1 text-xs leading-relaxed text-muted-foreground">
+          {row.remote && (
+            <div className="flex min-w-0 flex-wrap gap-x-1.5">
+              <dt className="font-medium text-foreground">
+                <T>Environment</T>
+              </dt>
+              <dd className="min-w-0 wrap-anywhere">{row.remote.label}</dd>
+            </div>
+          )}
+          {row.model && (
+            <div className="flex min-w-0 flex-wrap gap-x-1.5">
+              <dt className="font-medium text-foreground">
+                <T>Model</T>
+              </dt>
+              <dd className="min-w-0 wrap-anywhere">{row.model}</dd>
+            </div>
+          )}
+          {row.shell?.branch && (
+            <div className="flex min-w-0 flex-wrap gap-x-1.5">
+              <dt className="font-medium text-foreground">
+                <T>Branch</T>
+              </dt>
+              <dd className="min-w-0 font-mono wrap-anywhere">{row.shell.branch}</dd>
+            </div>
+          )}
+          {timestamp && (
+            <div className="flex min-w-0 flex-wrap gap-x-1.5">
+              <dt className="font-medium text-foreground">
+                <T>Updated</T>
+              </dt>
+              <dd>
+                <time dateTime={timestamp}>
+                  {formatDateTimeTimestamp(timestamp, timestampFormat)}
+                </time>
+              </dd>
+            </div>
+          )}
+        </dl>
+      )}
+      {row.status === "failed" && (row.error ? !report?.startsWith(row.error) : !report) && (
+        <p className="text-sm wrap-anywhere text-destructive-foreground">
+          {row.error ?? gt`The worker run failed.`}
+        </p>
+      )}
+      {loading ? (
+        <p className="text-sm text-muted-foreground" role="status">
+          <T>Loading full report…</T>
+        </p>
+      ) : partial ? (
+        <>
+          <p className="text-sm text-muted-foreground">
+            <T>The full report is unavailable. This is the preview.</T>
+          </p>
+          <ChatMarkdown
+            text={reported}
+            cwd={undefined}
+            parseRawHtml={false}
+            headingLevelOffset={4}
+          />
+          {result.error && (
+            <Button variant="ghost-muted" size="sm-touch" onClick={result.refresh}>
+              <T>Retry</T>
+            </Button>
+          )}
+        </>
+      ) : report ? (
+        <CrewReportBody
+          row={row}
+          text={report}
+          label={showProgress ? gt`Progress update` : gt`Report`}
+        />
+      ) : row.remote && row.parentRef ? (
+        <CrewRemoteReport row={row} remote={row.remote} via={row.parentRef.environmentId} />
+      ) : row.workerRef ? (
+        <CrewDirectReport row={row} />
+      ) : (
+        <p className="text-sm text-muted-foreground">
+          <T>No report yet.</T>
+        </p>
+      )}
+    </div>
+  );
+}
+
+function CrewMember({
+  row,
+  open,
+  onOpenChange,
+}: {
+  row: CrewRow;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const gt = useGT();
+  const m = useMessages();
+  const title = row.title || gt`Worker`;
+  const titleId = useId();
+  const statusId = useId();
+  const timestamp = row.timestamp ? DateTime.formatIso(row.timestamp) : null;
+  const status =
+    row.status === "needs_input"
+      ? gt`Needs input`
+      : row.status === "review_plan"
+        ? gt`Review plan`
+        : row.status === "stopping"
+          ? gt`Stopping`
+          : threadRelationshipStatusLabel(row.status, m);
+  const preview =
+    subagentCardPreview({ status: "completed", result: row.preview?.slice(0, 1024) }) ??
+    (row.status === "failed" ? gt`The worker run failed.` : gt`No report yet.`);
+  return (
+    <li className="min-w-0">
+      <Collapsible open={open} onOpenChange={onOpenChange}>
+        <div className="flex min-w-0 items-center gap-1 py-1 @md/crew:gap-2">
+          <CollapsibleTrigger
+            aria-labelledby={titleId}
+            aria-describedby={statusId}
+            className="group flex min-w-0 flex-1 items-center gap-2 rounded-md px-1.5 py-2 text-start transition-colors hover:bg-muted/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring data-panel-open:bg-muted/45 @md/crew:gap-3"
+          >
+            <ChevronDownIcon
+              aria-hidden
+              className="size-3.5 shrink-0 -rotate-90 text-muted-foreground transition-transform group-data-panel-open:rotate-0 motion-reduce:transition-none rtl:rotate-90"
+            />
+            <span className="grid min-w-0 flex-1 items-baseline gap-y-0.5 @md/crew:grid-cols-[minmax(0,1fr)_auto] @md/crew:gap-x-3">
+              <span
+                id={titleId}
+                className="truncate text-sm font-semibold"
+                dir={textDirection(title)}
+              >
+                {title}
+              </span>
+              <span
+                id={statusId}
+                className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground @md/crew:col-start-2 @md/crew:row-span-2 @md/crew:justify-end"
+              >
+                <span
+                  className={cn(
+                    "inline-flex items-center gap-1.5 font-medium",
+                    row.status === "failed"
+                      ? "text-destructive-foreground"
+                      : row.group === "attention"
+                        ? "text-warning-foreground"
+                        : "text-foreground",
+                  )}
+                >
+                  <span
+                    aria-hidden
+                    className={cn(
+                      "size-1.5 shrink-0 rounded-full",
+                      row.status === "failed"
+                        ? "bg-destructive"
+                        : row.group === "attention"
+                          ? "bg-warning"
+                          : row.group === "active"
+                            ? "bg-info"
+                            : row.status === "completed"
+                              ? "bg-success"
+                              : "bg-muted-foreground/45",
+                    )}
+                  />
+                  {status}
+                </span>
+                {timestamp && (
+                  <time className="tabular-nums" dateTime={timestamp}>
+                    <RelativeTime timestamp={timestamp} />
+                  </time>
+                )}
+              </span>
+              <span
+                className="min-w-0 truncate text-xs leading-relaxed text-muted-foreground @md/crew:col-start-1 @md/crew:row-start-2"
+                dir={textDirection(preview)}
+              >
+                {row.remote?.label ? `${row.remote.label} · ${preview}` : preview}
+              </span>
+            </span>
+          </CollapsibleTrigger>
+          <CrewThreadLink row={row} title={title} />
+        </div>
+        <CollapsiblePanel animate={false}>{open && <CrewReport row={row} />}</CollapsiblePanel>
+      </Collapsible>
+    </li>
+  );
+}
+
+export function CaptainCrew({
+  environmentId,
+  crew,
+  subagents,
+}: {
+  environmentId: EnvironmentId;
+  crew: readonly OrchestrationV2ThreadShell[];
+  subagents: readonly OrchestrationV2Subagent[];
+}) {
+  const gt = useGT();
+  const headingId = useId();
+  const [filter, setFilter] = useState<CrewFilter>("all");
+  const [search, setSearch] = useState("");
+  const [page, setPage] = useState(0);
+  const [expandedKey, setExpandedKey] = useState<string | null>(null);
+  const rows = buildCrewRows(environmentId, crew, subagents);
+  const query = search.trim().toLocaleLowerCase();
+  const matches = rows.filter(
+    (row) =>
+      (filter === "all" || row.group === filter) &&
+      (!query ||
+        [row.title, row.remote?.label, row.shell?.branch, row.model].some((field) =>
+          field?.toLocaleLowerCase().includes(query),
+        )),
+  );
+  const lastPage = Math.max(0, Math.ceil(matches.length / PAGE_SIZE) - 1);
+  const visiblePage = Math.min(page, lastPage);
+  const start = visiblePage * PAGE_SIZE;
+  const shown = matches.slice(start, start + PAGE_SIZE);
+  const filters = {
+    all: gt`All workers`,
+    active: gt`Active`,
+    attention: gt`Needs attention`,
+    finished: gt`Finished`,
+  };
+  return (
+    <section className="@container/crew min-w-0" aria-labelledby={headingId}>
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b pb-2">
+        <h3 id={headingId} className="flex items-baseline gap-2 font-semibold tracking-tight">
+          <T>Crew</T>
+          <span className="text-sm font-normal tabular-nums text-muted-foreground">
+            {rows.length.toLocaleString()}
+          </span>
+        </h3>
+        {(rows.length > PAGE_SIZE || search || filter !== "all") && (
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <div className="w-36 min-w-0 max-w-full">
+              <Input
+                type="search"
+                size="sm"
+                value={search}
+                aria-label={gt`Find a worker`}
+                placeholder={gt`Find a worker`}
+                onChange={(event) => {
+                  setSearch(event.target.value);
+                  setPage(0);
+                }}
+              />
+            </div>
+            <Select
+              value={filter}
+              onValueChange={(value) => {
+                if (value !== null) {
+                  setFilter(value);
+                  setPage(0);
+                }
+              }}
+            >
+              <SelectTrigger variant="ghost" size="sm" aria-label={gt`Filter workers by status`}>
+                <SelectValue>{filters[filter]}</SelectValue>
+              </SelectTrigger>
+              <SelectPopup align="end">
+                {crewFilters.map((key) => (
+                  <SelectItem key={key} value={key}>
+                    {filters[key]}
+                  </SelectItem>
+                ))}
+              </SelectPopup>
+            </Select>
+          </div>
+        )}
+      </div>
+      {rows.length === 0 ? (
+        <p className="flex items-center gap-2 py-4 text-sm text-muted-foreground">
+          <UsersIcon aria-hidden className="size-4 shrink-0" />
+          <T>Delegated threads will appear here.</T>
+        </p>
+      ) : shown.length === 0 ? (
+        <div className="flex flex-wrap items-center justify-between gap-x-2 py-3">
+          <p className="text-sm text-muted-foreground" role="status">
+            <T>No workers match your filters.</T>
+          </p>
+          <Button
+            variant="ghost-muted"
+            size="sm-touch"
+            onClick={() => {
+              setSearch("");
+              setFilter("all");
+              setPage(0);
+            }}
+          >
+            <T>Clear filters</T>
+          </Button>
+        </div>
+      ) : (
+        <ul className="divide-y divide-border/70">
+          {shown.map((row) => (
+            <CrewMember
+              key={row.key}
+              row={row}
+              open={expandedKey === row.key}
+              onOpenChange={(open) => setExpandedKey(open ? row.key : null)}
+            />
+          ))}
+        </ul>
+      )}
+      {lastPage > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 border-t pt-2">
+          <span className="text-xs tabular-nums text-muted-foreground" role="status">
+            {gt`${{ first: start + 1 }}–${{ last: start + shown.length }} of ${{ count: matches.length }}`}
+          </span>
+          <div className="flex items-center gap-1">
+            <Button
+              variant="ghost-muted"
+              size="sm-touch"
+              disabled={visiblePage === 0}
+              onClick={() => setPage(visiblePage - 1)}
+            >
+              <T>Previous</T>
+            </Button>
+            <Button
+              variant="ghost-muted"
+              size="sm-touch"
+              disabled={visiblePage === lastPage}
+              onClick={() => setPage(visiblePage + 1)}
+            >
+              <T>Next</T>
+            </Button>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
