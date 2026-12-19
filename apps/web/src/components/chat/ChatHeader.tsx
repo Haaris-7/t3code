@@ -1,3 +1,4 @@
+import { CaptainBreadcrumb } from "../../captains/CaptainBreadcrumb";
 import {
   AuthOrchestrationOperateScope,
   type EnvironmentId,
@@ -375,6 +376,9 @@ export const ChatHeader = memo(function ChatHeader({
             </WorkspaceBreadcrumbSeparator>
           </>
         ) : null}
+        {isServerThread && (
+          <CaptainBreadcrumb environmentId={activeThreadEnvironmentId} threadId={activeThreadId} />
+        )}
         <WorkspaceBreadcrumbItem current className="min-w-10 flex-1">
           {renamingTitle !== null ? (
             <input

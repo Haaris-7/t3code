@@ -1,3 +1,4 @@
+import { OrbitIcon } from "lucide-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { type M, msg, T, useGT, useMessages, plural, part } from "gt-react";
 import { useSearchQueryHistoryStore } from "../searchQueryHistoryStore";
@@ -3794,6 +3795,18 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               activeSearchResultIndex={activeSearchResultIndex}
               onClearSearch={clearThreadSearch}
             />
+            <SidebarMenuButton
+              type="button"
+              isActive={routeUtilityPathname === "/captains"}
+              onClick={() => {
+                if (isMobile) setOpenMobile(false);
+                const env = routeThreadRef?.environmentId ?? primaryEnvironmentId;
+                void router.navigate({ to: "/captains", search: env ? { env } : {} });
+              }}
+            >
+              <OrbitIcon />
+              <span>{gt`Captains`}</span>
+            </SidebarMenuButton>
           </SidebarGroup>
         }
       >

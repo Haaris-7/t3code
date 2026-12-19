@@ -87,6 +87,7 @@ import {
   SquarePenIcon,
   TextSearchIcon,
   UserPlusIcon,
+  OrbitIcon,
   WorkflowIcon,
 } from "lucide-react";
 import { openThreadFind } from "./chat/threadFindStore";
@@ -2104,6 +2105,32 @@ function OpenCommandPaletteDialog(props: {
     },
   });
 
+  actionItems.push({
+    kind: "action",
+    value: "action:captains",
+    searchTerms: ["captains", "bots", "swarm", "orchestrator", "agents"],
+    title: gt`Open Captains`,
+    icon: <OrbitIcon className={ITEM_ICON_CLASS} />,
+    run: async () => {
+      await navigate({
+        to: "/captains",
+        search: currentProjectEnvironmentId ? { env: currentProjectEnvironmentId } : {},
+      });
+    },
+  });
+  if (paletteRouteTarget?.kind === "server") {
+    const { environmentId, threadId } = paletteRouteTarget.threadRef;
+    actionItems.push({
+      kind: "action",
+      value: "action:promote-captain",
+      searchTerms: ["captain", "promote", "bot"],
+      title: gt`Make this thread a Captain`,
+      icon: <OrbitIcon className={ITEM_ICON_CLASS} />,
+      run: async () => {
+        await navigate({ to: "/captains", search: { env: environmentId, promote: threadId } });
+      },
+    });
+  }
   if (workflowsReachable) {
     actionItems.push({
       kind: "action",
