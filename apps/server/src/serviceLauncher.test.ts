@@ -1522,11 +1522,13 @@ if (context.update?.status === "pending") {
           activeVersion: "1.0.0",
         }),
       );
+      // Only macOS `cp -c` clones offline; elsewhere a clonable filesystem still copies online.
+      const canClone = (yield* HostProcess.Platform) !== "darwin";
       const launcher = new Launcher(
         root,
         yield* Effect.promise(() => readServiceState(statePath)),
         {
-          backupSpaceProbe: { canClone: async () => false },
+          backupSpaceProbe: { canClone: async () => canClone },
         },
       );
       yield* Effect.promise(() =>

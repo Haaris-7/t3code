@@ -17,11 +17,15 @@ restarts never depend on npm cache eviction or a moving tag.
 ## Commit boundary and database rollback
 
 1. Record the pending update durably (atomic rename + fsync) before stopping the old child.
-2. Refuse the update if a database snapshot will not fit on disk. When cloning is unavailable,
-   the launcher can copy the main file under a WAL read transaction while the server runs. It
-   copies the WAL after shutdown and checks that SQLite sees the same page count and latest event
-   as the stopped database. A failed check falls back to an offline copy. Never overwrite a
-   published snapshot on retry. Files outside SQLite (such as attachments) are outside rollback.
+2. Refuse the update if a database snapshot will not fit on disk. Except where macOS `cp -c` can
+   clone it, the launcher copies the main file under a WAL read transaction while the server runs,
+   reflinking on Linux where it can. A reflink costs time per extent, so cloning a fragmented
+   database can take as long as copying it; neither may count as downtime. On Linux, checkpoints
+   retried for up to a second first backfill up to the snapshot so no later one writes the main
+   file mid-clone: on XFS a checkpoint waiting behind the reflink stalls every reader. The launcher copies the WAL after
+   shutdown and checks that SQLite sees the same page count and latest event as the stopped
+   database; a failed check falls back to an offline copy. Never overwrite a published snapshot
+   on retry. Files outside SQLite (such as attachments) are outside rollback.
 3. Start the new runtime as a trial. It must finish migrations, acquire fallible dependencies, bind
    HTTP, and hold long-running roots at the activation gate before reporting `prepared`.
    Migrations scale with the database, so the trial reports `migrating` while they run and the
