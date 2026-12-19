@@ -34,7 +34,7 @@ import {
   useEnvironments,
   usePrimaryEnvironmentId,
 } from "../state/environments";
-import { useProjects, useVisibleThreadShells } from "../state/entities";
+import { useProjects, useDestinationThreadShells } from "../state/entities";
 import { serverEnvironment } from "../state/server";
 import { useEnvironmentScope } from "../state/session";
 import { CaptainAvatar, avatarIds } from "./CaptainAvatar";
@@ -104,8 +104,9 @@ function Roster({ environmentId }: { environmentId: EnvironmentId }) {
   const navigate = useNavigate();
   const search = useSearch({ from: "/_chat/captains" });
   const profiles = useCaptainProfiles(environmentId);
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
   const projects = useProjects().filter((project) => project.environmentId === environmentId);
-  const threads = useVisibleThreadShells().filter(
+  const threads = useDestinationThreadShells(true).filter(
     (thread) => thread.environmentId === environmentId,
   );
   const promotable = threads.filter(
@@ -166,7 +167,25 @@ function Roster({ environmentId }: { environmentId: EnvironmentId }) {
                     onClick={() => select(profile.threadId)}
                   >
                     <CaptainAvatar avatar={profile.avatar} size={25} />
-                    <span className="max-w-36 truncate">{profile.name}</span>
+                    <span
+                      className={cn("max-w-36 truncate", profile !== selected && "@max-md:sr-only")}
+                    >
+                      {profile.name}
+                    </span>
+                    {threads.some(
+                      (thread) =>
+                        (thread.id === profile.threadId ||
+                          thread.lineage.rootThreadId === profile.threadId) &&
+                        (thread.hasPendingApprovals ||
+                          thread.hasPendingUserInput ||
+                          thread.hasActionableProposedPlan),
+                    ) && (
+                      <span
+                        role="img"
+                        aria-label={gt`Needs you`}
+                        className="size-2 rounded-full bg-warning"
+                      />
+                    )}
                   </button>
                 ))}
               </nav>
@@ -187,6 +206,10 @@ function Roster({ environmentId }: { environmentId: EnvironmentId }) {
             <CaptainStation
               key={selected.threadId}
               profile={selected}
+              draft={drafts[selected.threadId] ?? ""}
+              setDraft={(value) =>
+                setDrafts((previous) => ({ ...previous, [selected.threadId]: value }))
+              }
               environmentId={environmentId}
               canEdit={canEdit}
               canOperate={canOperate}
@@ -247,7 +270,12 @@ function Roster({ environmentId }: { environmentId: EnvironmentId }) {
           </div>
         )}
         {canEdit && promotable.length > 0 && (
-          <div className={cn("mt-6 flex items-center gap-2", !selected && "mx-auto max-w-[720px]")}>
+          <div
+            className={cn(
+              "mt-6 flex items-center gap-2",
+              selected ? "max-w-56" : "mx-auto max-w-[720px]",
+            )}
+          >
             <Select
               value={null}
               onValueChange={(id: string | null) => {

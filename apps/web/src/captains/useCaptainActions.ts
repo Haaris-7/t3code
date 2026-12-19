@@ -82,6 +82,9 @@ export function useCaptainActions() {
   const createThread = useOrchestrationCommand(threadEnvironment.create, { reportFailure: false });
   const deleteThread = useOrchestrationCommand(threadEnvironment.delete, { reportFailure: false });
   const startTurn = useOrchestrationCommand(threadEnvironment.startTurn, { reportFailure: false });
+  const toggleTask = useAtomCommand(serverEnvironment.setScheduledTaskEnabled, {
+    reportFailure: false,
+  });
   const upsertTask = useAtomCommand(serverEnvironment.upsertScheduledTask, {
     reportFailure: false,
   });
@@ -231,6 +234,11 @@ export function useCaptainActions() {
       );
     },
 
+    async toggleSchedule(environmentId: EnvironmentId, task: ScheduledTask) {
+      valueOrThrow(
+        await toggleTask({ environmentId, input: { id: task.id, enabled: !task.enabled } }),
+      );
+    },
     async schedule(
       environmentId: EnvironmentId,
       threadId: ThreadId,

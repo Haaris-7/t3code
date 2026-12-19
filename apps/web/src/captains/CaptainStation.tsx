@@ -7,7 +7,7 @@ import {
 } from "@t3tools/contracts";
 import { Link } from "@tanstack/react-router";
 import * as DateTime from "effect/DateTime";
-import { T, useGT } from "gt-react";
+import { T, useGT, useMessages } from "gt-react";
 import {
   ArrowUpIcon,
   ArrowUpRightIcon,
@@ -22,6 +22,8 @@ import {
   MessagesSquareIcon,
   NetworkIcon,
   PencilIcon,
+  PauseIcon,
+  PlayIcon,
   PlusIcon,
   RadioIcon,
   SlidersHorizontalIcon,
@@ -29,6 +31,7 @@ import {
 } from "lucide-react";
 import { useRef, useState } from "react";
 import { useOpenThreadFamily } from "../components/ThreadRouteView";
+import { threadRelationshipStatusLabel } from "../components/chat/ThreadRelationshipIcon";
 import ChatMarkdown from "../components/ChatMarkdown";
 import { Button } from "../components/ui/button";
 import {
@@ -79,6 +82,14 @@ const time = (date: Date) =>
     minute: "2-digit",
   });
 
+function briefingPreview(text: string) {
+  const first = text.split(/\n\s*\n/).find((paragraph) => paragraph.length > 70);
+  if (first && first.length < 520) return first;
+  const excerpt = text.slice(0, 510);
+  const boundary = excerpt.lastIndexOf(". ");
+  return boundary > 100 ? excerpt.slice(0, boundary + 1) : excerpt.replace(/\s+\S*$/, "") + "…";
+}
+
 function Status({ thread }: { thread: Shell }) {
   const gt = useGT();
   const [label, color] = needsInput(thread)
@@ -107,6 +118,8 @@ type StationProps = {
   canOperate: boolean;
   onEdit: () => void;
   onRemove: () => void;
+  draft: string;
+  setDraft: (value: string) => void;
 };
 
 export function CaptainStation({
@@ -116,8 +129,11 @@ export function CaptainStation({
   canOperate,
   onEdit,
   onRemove,
+  draft,
+  setDraft,
 }: StationProps) {
   const gt = useGT();
+  const m = useMessages();
   const { threadId, name } = profile;
   const ref = scopeThreadRef(environmentId, threadId);
   const family = useThreadRelationshipShells(ref);
@@ -149,9 +165,12 @@ export function CaptainStation({
   const canSchedule = useAtomValue(
     serverEnvironment.upsertScheduledTask.permissionAtom(environmentId),
   );
+  const canToggle = useAtomValue(
+    serverEnvironment.setScheduledTaskEnabled.permissionAtom(environmentId),
+  );
   const actions = useCaptainActions();
   const [busy, setBusy] = useState(false);
-  const [draft, setDraft] = useState("");
+
   const [scheduling, setScheduling] = useState(false);
   const [showAll, setShowAll] = useState(false);
   const composer = useRef<HTMLTextAreaElement>(null);
@@ -164,6 +183,11 @@ export function CaptainStation({
         (message.role === "assistant" ||
           (message.role === "user" && (message.createdBy === "user" || message.scheduledTaskId))),
     ) ?? captain?.latestVisibleMessage;
+  const remoteCrew =
+    projection?.subagents.flatMap((agent) =>
+      agent.remoteChild ? [{ agent, child: agent.remoteChild }] : [],
+    ) ?? [];
+  const crewSize = crew.length + remoteCrew.length;
   const reports = new Map(
     projection?.subagents.map((worker) => [worker.childThreadId, worker.result || worker.progress]),
   );
@@ -210,9 +234,9 @@ export function CaptainStation({
         <img
           alt=""
           src={lookout}
-          className="absolute inset-0 size-full object-cover object-right"
+          className="absolute inset-0 size-full object-cover object-center @xl:object-right"
         />
-        <div className="absolute inset-0 bg-linear-to-r from-black/70 via-black/55 to-black/10 @3xl:via-black/25 @3xl:to-transparent" />
+        <div className="absolute inset-0 bg-linear-to-r from-black/75 via-black/70 to-black/40 @3xl:from-black/75 @3xl:via-black/45 @3xl:to-transparent" />
         <div className="relative flex items-center gap-4 px-5 py-6 @xl:gap-5 @xl:px-7 @xl:py-8">
           <CaptainAvatar avatar={profile.avatar} size={72} />
           <div className="min-w-0 flex-1">
@@ -220,9 +244,15 @@ export function CaptainStation({
               <h2 className="max-w-full truncate text-2xl font-semibold tracking-tight @md:text-3xl">
                 {name}
               </h2>
-              {captain && profile.enabled ? <Status thread={captain} /> : null}
+              {!profile.enabled ? (
+                <span className="text-xs">
+                  <T>Role off</T>
+                </span>
+              ) : captain ? (
+                <Status thread={captain} />
+              ) : null}
             </div>
-            <div className="mt-1 flex min-w-0 items-center gap-1.5 text-sm text-white/85">
+            <div className="mt-1 flex min-w-0 items-center gap-1.5 text-sm text-white">
               <FolderIcon className="size-3.5 shrink-0" />
               <span className="truncate">{project?.title ?? gt`Thread unavailable`}</span>
               {captain && (
@@ -301,7 +331,7 @@ export function CaptainStation({
                         text={
                           expanded === latest.id || latest.text.length <= 520
                             ? latest.text
-                            : latest.text.slice(0, 510).replace(/\s+\S*$/, "") + "…"
+                            : briefingPreview(latest.text)
                         }
                         cwd={captain.worktreePath ?? project?.workspaceRoot}
                         threadRef={ref}
@@ -428,9 +458,9 @@ export function CaptainStation({
           <section>
             <h3 className="flex items-center gap-2 border-b pb-3 font-semibold tracking-tight">
               <T>Crew</T>
-              <span className="text-sm font-normal text-muted-foreground">{crew.length}</span>
+              <span className="text-sm font-normal text-muted-foreground">{crewSize}</span>
             </h3>
-            {crew.length === 0 ? (
+            {crewSize === 0 ? (
               <p className="flex items-center gap-2 py-4 text-sm text-muted-foreground">
                 <UsersIcon className="size-4 shrink-0" />
                 <T>Delegated threads will appear here.</T>
@@ -457,7 +487,34 @@ export function CaptainStation({
                     <ChevronRightIcon className="size-4 text-muted-foreground group-hover:text-foreground" />
                   </Link>
                 ))}
-                {crew.length > 6 && (
+                {(showAll ? remoteCrew : remoteCrew.slice(0, Math.max(0, 6 - crew.length))).map(
+                  ({ agent, child }) => (
+                    <Link
+                      key={agent.id}
+                      to="/linked/$viaEnvironmentId/$linkedEnvironmentId/$linkedThreadId"
+                      params={{
+                        viaEnvironmentId: environmentId,
+                        linkedEnvironmentId: child.environmentId,
+                        linkedThreadId: child.threadId,
+                      }}
+                      className="flex items-center gap-3 py-3 hover:bg-muted/50"
+                    >
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-medium">
+                          {child.title || agent.title || child.label}
+                        </span>
+                        <span className="block truncate text-xs text-muted-foreground">
+                          {child.label} · {agent.result || agent.progress || agent.model}
+                        </span>
+                      </span>
+                      <span className="text-xs">
+                        {threadRelationshipStatusLabel(agent.status, m)}
+                      </span>
+                      <ChevronRightIcon className="size-4 text-muted-foreground" />
+                    </Link>
+                  ),
+                )}
+                {crewSize > 6 && (
                   <Button variant="ghost" size="sm" onClick={() => setShowAll(!showAll)}>
                     {showAll ? gt`Show fewer` : gt`Show all`}
                   </Button>
@@ -532,22 +589,34 @@ export function CaptainStation({
               </p>
             ) : (
               tasks.map((task) => (
-                <Link
-                  key={task.id}
-                  to="/settings/scheduled-tasks"
-                  search={{ environmentId, taskId: task.id }}
-                  className="mt-3 block rounded-md text-sm hover:underline"
-                >
-                  <span className="line-clamp-2 wrap-anywhere">{task.prompt}</span>
-                  <span className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
-                    <ClockIcon className="size-3" />
-                    {task.enabled
-                      ? task.nextRunAt
-                        ? time(new Date(task.nextRunAt))
-                        : gt`Scheduled`
-                      : gt`Paused`}
-                  </span>
-                </Link>
+                <div key={task.id} className="mt-3 flex items-start gap-1">
+                  <Link
+                    to="/settings/scheduled-tasks"
+                    search={{ environmentId, taskId: task.id }}
+                    className="min-w-0 flex-1 rounded-md text-sm hover:underline"
+                  >
+                    <span className="line-clamp-2 wrap-anywhere">{task.prompt}</span>
+                    <span className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
+                      <ClockIcon className="size-3" />
+                      {task.enabled
+                        ? task.nextRunAt
+                          ? time(new Date(task.nextRunAt))
+                          : gt`Scheduled`
+                        : gt`Paused`}
+                    </span>
+                  </Link>
+                  {canToggle && (
+                    <Button
+                      aria-label={task.enabled ? gt`Pause schedule` : gt`Resume schedule`}
+                      variant="ghost-muted"
+                      disabled={busy}
+                      size="icon-xs"
+                      onClick={() => void run(() => actions.toggleSchedule(environmentId, task))}
+                    >
+                      {task.enabled ? <PauseIcon /> : <PlayIcon />}
+                    </Button>
+                  )}
+                </div>
               ))
             )}
           </section>
@@ -558,9 +627,17 @@ export function CaptainStation({
                 size="compact"
                 disabled={busy}
                 onClick={() =>
-                  void run(() =>
-                    actions.save(environmentId, { ...profile, enabled: !profile.enabled }),
-                  )
+                  void run(async () => {
+                    if (
+                      profile.enabled &&
+                      tasks.some((task) => task.enabled) &&
+                      !(await requestConfirmDialog(
+                        gt`Turn off the Captain role? Active schedules will keep sending messages to the ordinary thread. Pause them first if you want check-ins to stop.`,
+                      ))
+                    )
+                      return;
+                    await actions.save(environmentId, { ...profile, enabled: !profile.enabled });
+                  })
                 }
               >
                 {profile.enabled ? gt`Disable role` : gt`Enable role`}
