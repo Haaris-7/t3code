@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { useOpenThreadFamily } from "../components/ThreadRouteView";
+import { ExpandableText } from "../components/settings/ExpandableText";
 import { CaptainCrew } from "./CaptainCrew";
 import { CaptainBriefing } from "./CaptainBriefing";
 import { Button } from "../components/ui/button";
@@ -322,9 +323,12 @@ export function CaptainStation({
               </h3>
               {canEdit && edit}
             </div>
-            <p className="line-clamp-6 leading-relaxed whitespace-pre-wrap text-muted-foreground wrap-anywhere">
-              {profile.mission}
-            </p>
+            <ExpandableText
+              text={profile.mission}
+              className="leading-relaxed text-muted-foreground wrap-anywhere"
+              collapsedClassName="line-clamp-6"
+              expandLabel={gt`Show more`}
+            />
             <div className="mt-4 space-y-2 text-sm">
               <div className="flex items-center gap-2">
                 <GitBranchIcon className="size-4 text-muted-foreground" />
@@ -353,9 +357,12 @@ export function CaptainStation({
                 </Button>
               )}
             </div>
-            <p className="mt-2 max-h-48 overflow-auto text-sm leading-relaxed whitespace-pre-wrap text-muted-foreground wrap-anywhere">
-              {profile.memory || gt`Add rules or context to carry into every turn.`}
-            </p>
+            <ExpandableText
+              text={profile.memory || gt`Add rules or context to carry into every turn.`}
+              className="mt-2 leading-relaxed text-muted-foreground wrap-anywhere"
+              collapsedClassName="line-clamp-6"
+              expandLabel={gt`Show more`}
+            />
           </section>
           <CaptainSchedules
             environmentId={environmentId}
