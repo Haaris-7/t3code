@@ -10,7 +10,7 @@ import { Link } from "@tanstack/react-router";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 import { T, useGT, useMessages } from "gt-react";
-import { ArrowUpRightIcon, CheckIcon, ChevronDownIcon, CopyIcon, UsersIcon } from "lucide-react";
+import { ArrowUpRightIcon, ChevronDownIcon, UsersIcon } from "lucide-react";
 import { useId, useState } from "react";
 import ChatMarkdown from "../components/ChatMarkdown";
 import { RelativeTime } from "../components/RelativeTime";
@@ -25,9 +25,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "../components/ui/select";
-import { toastManager } from "../components/ui/toast";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../components/ui/tooltip";
-import { useCopyToClipboard } from "../hooks/useCopyToClipboard";
+import { CaptainReportActions } from "./CaptainReportActions";
 import { useClientSettings } from "../hooks/useSettings";
 import { cn } from "../lib/utils";
 import { linkedThreadRouteParams, linkedThreadSurface } from "../linkedThreadSurface";
@@ -92,20 +91,13 @@ function CrewThreadLink({ row, title }: { row: CrewRow; title: string }) {
 
 function CrewReportBody({ row, text, label }: { row: CrewRow; text: string; label: string }) {
   const gt = useGT();
-  const { copyToClipboard, isCopied } = useCopyToClipboard({
-    onError: () => toastManager.add({ type: "error", title: gt`Could not copy the report` }),
-  });
   return (
     <div className="min-w-0">
       <div className="mb-2 flex min-w-0 flex-wrap items-center justify-between gap-x-2">
         <h4 className="text-xs font-semibold">{label}</h4>
-        <Button variant="ghost-muted" size="sm-touch" onClick={() => copyToClipboard(text)}>
-          {isCopied ? <CheckIcon /> : <CopyIcon />}
-          {isCopied ? gt`Copied` : gt`Copy report`}
-        </Button>
-        <span className="sr-only" role="status">
-          {isCopied ? gt`Report copied` : null}
-        </span>
+        <div className="flex items-center gap-0.5">
+          <CaptainReportActions allowHandOff workerTitle={row.title || gt`Worker`} text={text} />
+        </div>
       </div>
       <ChatMarkdown
         className="min-w-0 text-sm wrap-anywhere"

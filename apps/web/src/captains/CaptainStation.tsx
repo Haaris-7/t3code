@@ -26,6 +26,7 @@ import { useId, useState } from "react";
 import { useOpenThreadFamily } from "../components/ThreadRouteView";
 import { observeResize } from "../lib/observeResize";
 import { CaptainCrew } from "./CaptainCrew";
+import { CaptainReportContext } from "./CaptainReportActions";
 import { CaptainBriefing } from "./CaptainBriefing";
 import { Button, InlineButton } from "../components/ui/button";
 import { CaptainMemory } from "./CaptainMemory";
@@ -191,7 +192,13 @@ export function CaptainStation({
     </Button>
   );
   return (
-    <>
+    <CaptainReportContext
+      value={{
+        recipients: canOperate ? recipients : [],
+        handOff,
+        remember: canEdit && captain ? setMemoryAddition : null,
+      }}
+    >
       <div className="relative isolate overflow-hidden rounded-2xl bg-foreground text-white">
         <CaptainSky avatar={profile.avatar} />
         <div className="absolute inset-0 bg-linear-to-r from-black/75 via-black/70 to-black/30 @3xl:from-black/75 @3xl:via-black/35 @3xl:to-transparent" />
@@ -283,9 +290,6 @@ export function CaptainStation({
                     threadRef={ref}
                     name={name}
                     cwd={captain.worktreePath ?? project?.workspaceRoot}
-                    recipients={canOperate ? recipients : []}
-                    handOff={handOff}
-                    remember={canEdit ? setMemoryAddition : null}
                   />
                 ) : (
                   <p className="mb-4 text-sm leading-relaxed text-muted-foreground">
@@ -457,6 +461,6 @@ export function CaptainStation({
           }}
         />
       )}
-    </>
+    </CaptainReportContext>
   );
 }

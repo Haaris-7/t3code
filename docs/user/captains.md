@@ -16,13 +16,13 @@ A Captain can use [native delegation](./subagents.md) when the selected provider
 
 Use the arrows in **Briefing** to revisit earlier updates. Select **Latest** to catch up. Expand a crew member to read or copy the report, or open its thread to see how it got there. Larger crews have search and status filters. **Needs you** links to pending requests and plans. The latest task list appears when the provider reports one.
 
-Choose **Hand off** on a reply to quote it in another Captain’s draft on the same environment. Expand the quote to review it, then write what the recipient should do. The handoff keeps existing draft text and waits for you to send. The recipient keeps its own history and permissions.
+Choose **Hand off** on a reply or an expanded worker report to quote it in another Captain’s draft on the same environment. A worker report includes the assignment title so the recipient can tell where the finding came from. Expand the quote to review it, then write what the recipient should do. The handoff keeps existing draft text and waits for you to send. The recipient keeps its own history and permissions.
 
 The briefing and the full thread share a draft. Open the thread to attach files or add other context. If a draft already has attachments, finish it in the thread so they are included.
 
 ## Remember decisions and schedule check-ins
 
-Edit **Memory** to keep project conventions and decisions available on future turns. To remember part of a reply, open the update menu, choose **Add to memory**, then trim the text and save. Notes and role instructions live in the environment's settings and are supplied to the provider. Treat them as shared configuration. Keep secrets out of them.
+Edit **Memory** to keep project conventions and decisions available on future turns. Choose **Add to memory** from the update menu or an expanded worker report, then trim the text and save. Notes and role instructions live in the environment's settings and are supplied to the provider. Treat them as shared configuration. Keep secrets out of them.
 
 Under **Schedules**, add a name and a prompt, choose a time and select the days to run. The time you enter uses the server’s time zone. The next run appears in your local time. Keep the server running for scheduled messages to go out.
 

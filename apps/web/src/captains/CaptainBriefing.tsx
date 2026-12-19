@@ -1,30 +1,16 @@
 import type {
-  CaptainProfile,
   OrchestrationV2ConversationMessage,
   OrchestrationV2ThreadShell,
   ScopedThreadRef,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
-import { T, msg, useGT, useMessages } from "gt-react";
-import {
-  BrainIcon,
-  CheckIcon,
-  ChevronDownIcon,
-  ChevronLeftIcon,
-  ChevronRightIcon,
-  ChevronUpIcon,
-  CopyIcon,
-  EllipsisIcon,
-  ForwardIcon,
-} from "lucide-react";
+import { T, useGT } from "gt-react";
+import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, ChevronUpIcon } from "lucide-react";
 import { useState } from "react";
 import ChatMarkdown from "../components/ChatMarkdown";
 import { RelativeTime } from "../components/RelativeTime";
 import { Button } from "../components/ui/button";
-import { Menu, MenuTrigger, MenuPopup, MenuItem } from "../components/ui/menu";
-import { toastManager } from "../components/ui/toast";
-import { useCopyToClipboard } from "../hooks/useCopyToClipboard";
-import { CaptainAvatar } from "./CaptainAvatar";
+import { CaptainReportActions } from "./CaptainReportActions";
 
 function excerpt(text: string) {
   if (text.length <= 520) return text;
@@ -41,26 +27,16 @@ export function CaptainBriefing({
   threadRef,
   name,
   cwd,
-  recipients,
-  handOff,
-  remember,
 }: {
   messages: readonly OrchestrationV2ConversationMessage[];
   fallback: OrchestrationV2ThreadShell["latestVisibleMessage"];
   threadRef: ScopedThreadRef;
   name: string;
   cwd: string | undefined;
-  recipients: readonly CaptainProfile[];
-  handOff: (recipient: CaptainProfile, text: string) => void;
-  remember: ((text: string) => void) | null;
 }) {
   const gt = useGT();
-  const m = useMessages();
   const [pinned, setPinned] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<string | null>(null);
-  const { copyToClipboard, isCopied } = useCopyToClipboard({
-    onError: () => toastManager.add({ type: "error", title: gt`Could not copy the report` }),
-  });
   const updates = messages.filter(
     (message) =>
       !message.notification &&
@@ -118,52 +94,7 @@ export function CaptainBriefing({
               </Button>
             </>
           )}
-          {reply && recipients.length > 0 && (
-            <Menu>
-              <MenuTrigger
-                render={
-                  <Button size="compact" variant="ghost-muted" aria-label={gt`Hand off reply`} />
-                }
-              >
-                <ForwardIcon />
-                <span className="hidden @md:inline">
-                  {m(msg({ context: "submenu, move or share the thread" })`Hand off`)}
-                </span>
-              </MenuTrigger>
-              <MenuPopup align="end">
-                {recipients.map((recipient) => (
-                  <MenuItem
-                    key={recipient.threadId}
-                    onClick={() => handOff(recipient, update.text)}
-                  >
-                    <CaptainAvatar avatar={recipient.avatar} size={22} />
-                    <span className="max-w-56 truncate">{recipient.name}</span>
-                  </MenuItem>
-                ))}
-              </MenuPopup>
-            </Menu>
-          )}
-          <Menu>
-            <MenuTrigger
-              render={
-                <Button size="icon-xs" variant="ghost-muted" aria-label={gt`Update actions`} />
-              }
-            >
-              {isCopied ? <CheckIcon /> : <EllipsisIcon />}
-            </MenuTrigger>
-            <MenuPopup align="end">
-              <MenuItem onClick={() => void copyToClipboard(update.text)}>
-                <CopyIcon />
-                <T>Copy text</T>
-              </MenuItem>
-              {remember && (
-                <MenuItem onClick={() => remember(update.text)}>
-                  <BrainIcon />
-                  <T>Add to memory</T>
-                </MenuItem>
-              )}
-            </MenuPopup>
-          </Menu>
+          <CaptainReportActions key={update.id} allowHandOff={reply} text={update.text} />
         </div>
       </div>
       <div key={update.id} className="max-h-96 overflow-auto text-sm leading-relaxed wrap-anywhere">
