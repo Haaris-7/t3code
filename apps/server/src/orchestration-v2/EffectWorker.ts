@@ -647,9 +647,16 @@ export const layerExecutor: Layer.Layer<
               );
           case "scheduled-tasks.cleanup":
             return resourceCleanup.cleanupScheduledTasks(effect.threadId).pipe(
-              Effect.andThen(settings.getSettings),
-              Effect.flatMap((current) =>
-                current.captains.some((profile) => profile.threadId === effect.threadId)
+              // Wait for a profile write that validated the thread before the deletion committed.
+              Effect.andThen(
+                settings.withSettingsSnapshot((current) =>
+                  Effect.succeed(
+                    current.captains.some((profile) => profile.threadId === effect.threadId),
+                  ),
+                ),
+              ),
+              Effect.flatMap((hasCaptain) =>
+                hasCaptain
                   ? settings.updateSettings({ removeCaptain: effect.threadId }).pipe(Effect.asVoid)
                   : Effect.void,
               ),

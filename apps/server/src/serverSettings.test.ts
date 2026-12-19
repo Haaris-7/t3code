@@ -201,6 +201,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
         const service = yield* ServerSettingsModule.ServerSettingsService;
         const config = yield* ServerConfig.ServerConfig;
         const fs = yield* FileSystem.FileSystem;
+        const sql = yield* SqlClient.SqlClient;
         const profile = {
           threadId: ThreadId.make("captain-release"),
           name: "Release Captain",
@@ -213,10 +214,22 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
         } as const;
 
         assert.deepEqual((yield* service.getSettings).captains, []);
+        yield* Effect.flip(service.updateSettings({ setCaptain: profile }));
+        const second = { ...profile, threadId: ThreadId.make("second") };
+        for (const threadId of [profile.threadId, second.threadId]) {
+          yield* sql`
+            INSERT INTO orchestration_v2_projection_threads (
+              thread_id, project_id, title, default_provider, runtime_mode, interaction_mode,
+              created_at, updated_at, payload_json
+            ) VALUES (
+              ${threadId}, 'project', 'Release', 'codex', 'full-access', 'default',
+              '2026-12-19T00:00:00Z', '2026-12-19T00:00:00Z', '{}'
+            )
+          `;
+        }
         const changes = yield* service.subscribeChanges;
         yield* service.updateSettings(yield* decodeServerSettingsPatch({ setCaptain: profile }));
         assert.deepEqual(Option.getOrThrow(yield* Stream.runHead(changes)).captains, [profile]);
-        const second = { ...profile, threadId: ThreadId.make("second") };
         yield* Effect.all(
           [
             service.updateSettings({ setCaptain: second }),
@@ -228,7 +241,12 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
           yield* fs.readFileString(config.settingsPath),
         );
         assert.deepEqual(saved.captains, [{ ...profile, enabled: false }, second]);
+        yield* sql`
+          UPDATE orchestration_v2_projection_threads SET deleted_at = '2026-12-19T00:00:00Z'
+          WHERE thread_id = ${profile.threadId}
+        `;
         yield* service.updateSettings({ removeCaptain: profile.threadId });
+        yield* Effect.flip(service.updateSettings({ setCaptain: profile }));
         const removed = yield* decodeServerSettingsJson(
           yield* fs.readFileString(config.settingsPath),
         );

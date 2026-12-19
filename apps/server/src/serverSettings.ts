@@ -1514,6 +1514,24 @@ const make = Effect.gen(function* () {
             cause: parseFailure.value,
           });
         }
+        if (patch.setCaptain !== undefined) {
+          const [thread] = yield* sql`
+            SELECT thread_id FROM orchestration_v2_projection_threads
+            WHERE thread_id = ${patch.setCaptain.threadId} AND deleted_at IS NULL
+          `.pipe(
+            NodeSqliteClient.readOnly,
+            Effect.mapError(
+              (cause) => new ServerSettingsError({ settingsPath, operation: "write-file", cause }),
+            ),
+          );
+          if (thread === undefined) {
+            return yield* new ServerSettingsError({
+              settingsPath,
+              operation: "write-file",
+              cause: new Error("The Captain thread was not found in this environment."),
+            });
+          }
+        }
         // An older client echoes a reference as the redacted marker; restore it before vetting so
         // a removed provider's reference is cleared below rather than restored by persistence.
         const updated = withoutRedirectedSecrets(
