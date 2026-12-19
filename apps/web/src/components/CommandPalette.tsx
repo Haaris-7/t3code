@@ -48,11 +48,13 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import {
   AuthOrchestrationOperateScope,
+  AuthSettingsWriteScope,
   AuthSourceControlWriteScope,
   AuthFilesystemReadScope,
   type DesktopWslState,
   type EnvironmentId,
   type FilesystemBrowseResult,
+  isListedThreadLineage,
   SourceControlProviderKind,
   PRIMARY_LOCAL_ENVIRONMENT_ID,
   type Project,
@@ -109,6 +111,8 @@ import {
 import type { LegendListRef } from "@legendapp/list/react";
 import { useAtomValue } from "@effect/atom-react";
 
+import { CaptainAvatar } from "../captains/CaptainAvatar";
+import { useThreadCaptain } from "../captains/useThreadCaptain";
 import { type DraftId, useComposerDraftStore } from "../composerDraftStore";
 import { isDesktopLocalConnectionTarget } from "../connection/desktopLocal";
 import { useDesktopLocalBootstraps } from "../connection/useDesktopLocalBootstraps";
@@ -150,6 +154,7 @@ import { useOrderWhileOpen } from "../hooks/useOrderWhileOpen";
 import { reportProjectFailure, useProjectPin } from "../hooks/useProjectGroupUpdate";
 import {
   readEnvironmentProviders,
+  type EnvironmentPresentation,
   useEnvironments,
   usePrimaryEnvironmentId,
 } from "../state/environments";
@@ -310,13 +315,44 @@ import { readPullRequestListPreferences } from "~/components/pullRequest/pullReq
 import { readIssueListPreferences } from "~/components/issue/issueListPreferences";
 import { IssueGlyph } from "~/components/issue/issuePresentation";
 import { useThreadRouteTarget } from "../hooks/useThreadRouteTarget";
-import { threadRecentUse } from "@t3tools/shared/paletteSearch";
+import { foldSearchQuery, threadRecentUse } from "@t3tools/shared/paletteSearch";
 import { SharedTooltipTrigger } from "./ui/shared-tooltip";
 
 const EMPTY_BROWSE_ENTRIES: FilesystemBrowseResult["entries"] = [];
+const EMPTY_CAPTAIN_ITEMS: ReadonlyArray<CommandPaletteActionItem> = [];
 const ADD_PROJECT_ENTRY_GROUP = "add-project";
 const NEW_THREAD_IN_GROUP = "projects";
 const latestProjectOpen = new Map<DraftId | null, symbol>();
+
+function useCaptainSearchItems(
+  searching: boolean,
+  environments: ReadonlyArray<EnvironmentPresentation>,
+  locations: ReadonlyMap<EnvironmentId, { readonly label: string }>,
+): ReadonlyArray<CommandPaletteActionItem> {
+  const gt = useGT();
+  const navigate = useNavigate();
+  if (!searching) return EMPTY_CAPTAIN_ITEMS;
+
+  const captainKeyword = gt({ context: "Lookout role" })`Captain`;
+  const unnamedCaptain = gt`Unnamed Captain`;
+  return environments.flatMap(({ environmentId, connection, serverConfig, label }) => {
+    const profiles = serverConfig?.settings.captains;
+    if (connection.phase !== "connected" || !profiles?.length) return [];
+    const environment = locations.get(environmentId)?.label ?? label;
+    const description = gt`Captain on ${{ environment }}`;
+    return profiles.map((profile) => ({
+      kind: "action",
+      value: `captain:${scopedThreadKey(scopeThreadRef(environmentId, profile.threadId))}`,
+      title: profile.name || unnamedCaptain,
+      searchTerms: [captainKeyword, "captain", environment],
+      description,
+      icon: <CaptainAvatar avatar={profile.avatar} size={20} />,
+      run: async () => {
+        await navigate({ to: "/captains", search: { env: environmentId, id: profile.threadId } });
+      },
+    }));
+  });
+}
 
 /** The submenu an open intent starts in; its groups resolve while rendering. */
 function openIntentView(
@@ -614,6 +650,18 @@ function OpenCommandPaletteDialog(props: {
   const activeThreadServerConfig = useServerConfigs().get(
     activeThread?.environmentId ?? ("" as EnvironmentId),
   );
+  const threadCaptain = useThreadCaptain(
+    paletteRouteTarget?.kind === "server" ? paletteRouteTarget.threadRef : null,
+  );
+  const activeThreadEnvironmentId = activeThread?.environmentId ?? null;
+  const canWriteCaptainSettings = useEnvironmentScope(
+    activeThreadEnvironmentId,
+    AuthSettingsWriteScope,
+  );
+  const canOperateCaptainThread = useEnvironmentScope(
+    activeThreadEnvironmentId,
+    AuthOrchestrationOperateScope,
+  );
   const canShareActiveThreadWithGuest = useAtomValue(
     canShareWithGuestAtom(activeThread?.environmentId ?? ("" as EnvironmentId)),
   );
@@ -772,6 +820,11 @@ function OpenCommandPaletteDialog(props: {
   const [isRemoteProjectLookingUp, setIsRemoteProjectLookingUp] = useState(false);
   const [isRemoteProjectCloning, setIsRemoteProjectCloning] = useState(false);
   const { environmentLabelById, projectEnvironmentLocationById } = useEnvironmentLookups();
+  const captainSearchItems = useCaptainSearchItems(
+    foldSearchQuery(isActionsOnly ? deferredQuery.slice(1) : deferredQuery).length > 0,
+    environments,
+    projectEnvironmentLocationById,
+  );
   const projectGroups = useSortedProjectGroups(environmentLabelById);
   const contextualProjectRef = resolveThreadActionProjectRef({
     activeDraftThread,
@@ -2118,8 +2171,37 @@ function OpenCommandPaletteDialog(props: {
       });
     },
   });
-  if (paletteRouteTarget?.kind === "server") {
-    const { environmentId, threadId } = paletteRouteTarget.threadRef;
+  if (threadCaptain !== null) {
+    const { environmentId, profile } = threadCaptain;
+    const name = profile.name || gt`Unnamed Captain`;
+    actionItems.push({
+      kind: "action",
+      value: "action:return-to-captain",
+      searchTerms: ["captain", "return", "parent", name],
+      title: gt`Return to Captain ${{ name }}`,
+      icon: <CaptainAvatar avatar={profile.avatar} size={20} />,
+      run: async () => {
+        await navigate({ to: "/captains", search: { env: environmentId, id: profile.threadId } });
+      },
+    });
+  } else if (
+    activeThread !== null &&
+    activeThreadServerConfig !== undefined &&
+    activeThread.archivedAt === null &&
+    activeThread.deletedAt === null &&
+    activeThread.lineage.parentThreadId === null &&
+    isListedThreadLineage(activeThread.lineage) &&
+    activeThread.delegatedFrom == null &&
+    activeThread.workflowRun == null &&
+    canWriteCaptainSettings &&
+    canOperateCaptainThread &&
+    environments.some(
+      (environment) =>
+        environment.environmentId === activeThread.environmentId &&
+        environment.connection.phase === "connected",
+    )
+  ) {
+    const { environmentId, id: threadId } = activeThread;
     actionItems.push({
       kind: "action",
       value: "action:promote-captain",
@@ -2239,7 +2321,19 @@ function OpenCommandPaletteDialog(props: {
     });
   }
 
-  const rootGroups = buildRootGroups({ actionItems, recentThreadItems }, messages);
+  const rootGroups = buildRootGroups(
+    {
+      actionItems:
+        isActionsOnly && captainSearchItems.length > 0
+          ? [...actionItems, ...captainSearchItems]
+          : actionItems,
+      recentThreadItems,
+    },
+    messages,
+  );
+  if (!isActionsOnly && captainSearchItems.length > 0) {
+    rootGroups.push({ value: "captains-search", label: gt`Captains`, items: captainSearchItems });
+  }
   const sourceSelectionViewValue =
     addProjectEnvironmentId === null ? null : `sources:${addProjectEnvironmentId}`;
   const activeGroups =

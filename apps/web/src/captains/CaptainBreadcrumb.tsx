@@ -1,28 +1,39 @@
-import { useAtomValue } from "@effect/atom-react";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { Link } from "@tanstack/react-router";
 import { useGT } from "gt-react";
-import { WorkspaceBreadcrumbItem } from "../components/WorkspaceBreadcrumb";
-import { serverEnvironment } from "../state/server";
-import { CaptainAvatar } from "./CaptainAvatar";
+import { CornerLeftUpIcon } from "lucide-react";
 
-export function CaptainBreadcrumb({ environmentId, threadId }: ScopedThreadRef) {
+import { SharedTooltipTrigger } from "../components/ui/shared-tooltip";
+import { WorkspaceBreadcrumbItem } from "../components/WorkspaceBreadcrumb";
+import { CaptainAvatar } from "./CaptainAvatar";
+import { useThreadCaptain } from "./useThreadCaptain";
+
+export function CaptainBreadcrumb(threadRef: ScopedThreadRef) {
   const gt = useGT();
-  const settings = useAtomValue(serverEnvironment.settingsValueAtom(environmentId));
-  const profile = settings?.captains?.find((item) => item.threadId === threadId);
-  if (!profile) return null;
-  const label = gt`Open Captain ${{ name: profile.name }}`;
+  const captain = useThreadCaptain(threadRef);
+  if (captain === null) return null;
+
+  const { environmentId, profile, isOwnThread } = captain;
+  const name = profile.name || gt`Unnamed Captain`;
+  const label = isOwnThread ? gt`Open Captain ${{ name }}` : gt`Return to Captain ${{ name }}`;
+
   return (
     <WorkspaceBreadcrumbItem>
-      <Link
-        to="/captains"
-        search={{ env: environmentId, id: threadId }}
-        title={label}
-        aria-label={label}
-        className="rounded-md transition-transform hover:scale-110 focus-visible:ring-inset focus-visible:ring-2 focus-visible:ring-ring"
+      <SharedTooltipTrigger
+        label={label}
+        side="bottom"
+        render={
+          <Link
+            to="/captains"
+            search={{ env: environmentId, id: profile.threadId }}
+            aria-label={label}
+            className="inline-flex h-7 items-center gap-1 rounded-md px-0.5 transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+          />
+        }
       >
+        {isOwnThread ? null : <CornerLeftUpIcon aria-hidden="true" className="size-3" />}
         <CaptainAvatar avatar={profile.avatar} size={24} />
-      </Link>
+      </SharedTooltipTrigger>
     </WorkspaceBreadcrumbItem>
   );
 }
