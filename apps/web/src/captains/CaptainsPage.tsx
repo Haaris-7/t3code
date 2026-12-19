@@ -42,7 +42,7 @@ import { useEnvironmentScope } from "../state/session";
 import { CaptainAvatar, avatarIds } from "./CaptainAvatar";
 import { CaptainEditor } from "./CaptainEditor";
 import { CaptainStation } from "./CaptainStation";
-import lookout from "./lookout.svg";
+import { CaptainSky } from "./CaptainSky";
 import { useCaptainProfiles } from "./useCaptainActions";
 
 export function CaptainsPage() {
@@ -229,11 +229,7 @@ function Roster({ environmentId }: { environmentId: EnvironmentId }) {
         ) : (
           <div className="mx-auto max-w-[720px] @2xl:pt-12">
             <div className="relative h-28 overflow-hidden rounded-2xl">
-              <img
-                alt=""
-                src={lookout}
-                className="absolute inset-0 size-full object-cover object-right"
-              />
+              <CaptainSky avatar="atlas" />
             </div>
             <h2 className="mt-7 text-2xl font-semibold tracking-tight @md:text-3xl">
               <T>Meet your first Captain</T>

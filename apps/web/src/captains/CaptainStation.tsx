@@ -62,7 +62,7 @@ import {
 import { serverEnvironment } from "../state/server";
 import { CaptainComposer } from "./CaptainComposer";
 import { CaptainAvatar } from "./CaptainAvatar";
-import lookout from "./lookout.svg";
+import { CaptainSky } from "./CaptainSky";
 import { useCaptainActions, useCaptainSchedules } from "./useCaptainActions";
 
 const needsInput = (thread: Shell) =>
@@ -104,7 +104,7 @@ function Status({ thread }: { thread: Shell }) {
             ? [gt`Ready`, "bg-success"]
             : [gt`Stopped`, "bg-muted-foreground"];
   return (
-    <span className="inline-flex shrink-0 items-center gap-1.5 text-xs font-medium">
+    <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-black/35 px-2 py-1 text-xs font-medium ring-inset ring-1 ring-white/15">
       <span className={cn("size-1.5 rounded-full", color)} />
       {label}
     </span>
@@ -220,13 +220,9 @@ export function CaptainStation({
   return (
     <>
       <div className="relative isolate overflow-hidden rounded-2xl bg-foreground text-white">
-        <img
-          alt=""
-          src={lookout}
-          className="absolute inset-0 size-full object-cover object-center @xl:object-right"
-        />
-        <div className="absolute inset-0 bg-linear-to-r from-black/75 via-black/70 to-black/40 @3xl:from-black/75 @3xl:via-black/45 @3xl:to-transparent" />
-        <div className="relative flex items-center gap-4 px-5 py-6 @xl:gap-5 @xl:px-7 @xl:py-8">
+        <CaptainSky avatar={profile.avatar} />
+        <div className="absolute inset-0 bg-linear-to-r from-black/75 via-black/70 to-black/30 @3xl:from-black/75 @3xl:via-black/35 @3xl:to-transparent" />
+        <div className="relative flex items-center gap-3 px-4 py-5 @sm:gap-5 @sm:px-6 @xl:px-7 @xl:py-8">
           <CaptainAvatar avatar={profile.avatar} size={72} />
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -241,7 +237,7 @@ export function CaptainStation({
                 <Status thread={captain} />
               ) : null}
             </div>
-            <div className="mt-1 flex min-w-0 items-center gap-1.5 text-sm text-white">
+            <div className="mt-1.5 flex min-w-0 items-center gap-1.5 text-xs text-white/90 @sm:text-sm">
               <FolderIcon className="size-3.5 shrink-0" />
               <span className="truncate">{project?.title ?? gt`Thread unavailable`}</span>
               {captain && (
