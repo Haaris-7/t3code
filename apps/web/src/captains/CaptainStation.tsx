@@ -160,6 +160,7 @@ export function CaptainStation({
     setBusy(true);
     try {
       await action();
+      setBusy(false);
       return true;
     } catch (error) {
       toastManager.add({
@@ -168,9 +169,8 @@ export function CaptainStation({
         description:
           error instanceof Error ? error.message : gt`Check your connection and try again.`,
       });
-      return false;
-    } finally {
       setBusy(false);
+      return false;
     }
   }
   const edit = (

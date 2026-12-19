@@ -1,5 +1,10 @@
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { readComposerDraftPrompt, useComposerDraftStore } from "../composerDraftStore";
+import { threadRuntimeIsActive } from "@t3tools/client-runtime/state/shell";
+import {
+  readComposerDraftPrompt,
+  useComposerDraftStore,
+  useThreadHasUnsentDraft,
+} from "../composerDraftStore";
 import { useAtomValue } from "@effect/atom-react";
 import {
   AuthOrchestrationOperateScope,
@@ -14,6 +19,8 @@ import {
   ChevronRightIcon,
   FolderPlusIcon,
   OrbitIcon,
+  PencilLineIcon,
+  PowerOffIcon,
   PlusIcon,
 } from "lucide-react";
 import { useState } from "react";
@@ -49,14 +56,15 @@ export function CaptainsPage() {
   const search = useSearch({ from: "/_chat/captains" });
   const primary = usePrimaryEnvironmentId();
   const connected = useConnectedEnvironmentIds();
-  const { environments } = useEnvironments();
+  const { environments, isReady } = useEnvironments();
   const navigate = useNavigate();
   const hosts = environments.filter((host) => connected.includes(host.environmentId));
   const environmentId = search.env
-    ? connected.find((id) => id === search.env)
+    ? environments.find((host) => host.environmentId === search.env)?.environmentId
     : primary && connected.includes(primary)
       ? primary
-      : connected[0];
+      : (connected[0] ?? primary);
+  const online = !!environmentId && connected.includes(environmentId);
   const gt = useGT();
   return (
     <SidebarInset {...workspaceAreaProps("captains", 1)} className="h-dvh min-h-0 overflow-hidden">
@@ -65,7 +73,7 @@ export function CaptainsPage() {
           <OrbitIcon className="size-4 text-muted-foreground" />
           <T>Captains</T>
         </h1>
-        {(hosts.length > 1 || !environmentId) && (
+        {(hosts.length > 1 || (!online && hosts.length > 0)) && (
           <div className="max-w-[55%]">
             <Select
               value={environmentId ?? null}
@@ -75,7 +83,7 @@ export function CaptainsPage() {
             >
               <SelectTrigger aria-label={gt`Environment`}>
                 <SelectValue>
-                  {hosts.find((host) => host.environmentId === environmentId)?.label ??
+                  {environments.find((host) => host.environmentId === environmentId)?.label ??
                     gt`Choose environment`}
                 </SelectValue>
               </SelectTrigger>
@@ -91,17 +99,17 @@ export function CaptainsPage() {
         )}
       </WorkspacePageHeader>
       {environmentId ? (
-        <Roster key={environmentId} environmentId={environmentId} />
+        <Roster key={environmentId} environmentId={environmentId} online={online} />
       ) : (
         <p role="status" className="m-auto text-sm text-muted-foreground">
-          <T>Connect to this environment to see its Captains.</T>
+          {isReady ? gt`Connect to this environment to see its Captains.` : gt`Loading Captains…`}
         </p>
       )}
     </SidebarInset>
   );
 }
 
-function Roster({ environmentId }: { environmentId: EnvironmentId }) {
+function Roster({ environmentId, online }: { environmentId: EnvironmentId; online: boolean }) {
   const gt = useGT();
   const navigate = useNavigate();
   const search = useSearch({ from: "/_chat/captains" });
@@ -117,7 +125,8 @@ function Roster({ environmentId }: { environmentId: EnvironmentId }) {
       !profiles.some((profile) => profile.threadId === thread.id),
   );
   const canWrite = useAtomValue(serverEnvironment.updateSettings.permissionAtom(environmentId));
-  const canOperate = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
+  const hasOperateScope = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
+  const canOperate = online && hasOperateScope;
   const canEdit = canWrite && canOperate;
   const [editor, setEditor] = useState<{ profile?: CaptainProfile; initialAvatar?: string } | null>(
     null,
@@ -136,6 +145,23 @@ function Roster({ environmentId }: { environmentId: EnvironmentId }) {
       replace,
     });
   }
+  const status = new Map<ThreadId, "attention" | "active">();
+  for (const thread of threads) {
+    const root = thread.lineage.rootThreadId ?? thread.id;
+    if (
+      thread.hasPendingApprovals ||
+      thread.hasPendingUserInput ||
+      thread.hasActionableProposedPlan ||
+      thread.pendingSubagentRequest
+    ) {
+      status.set(root, "attention");
+    } else if (
+      !status.has(root) &&
+      (threadRuntimeIsActive(thread.runtime) || thread.runningSubagentCount || thread.remoteWorking)
+    ) {
+      status.set(root, "active");
+    }
+  }
   const roles = [
     gt`Engineering lead`,
     gt`Pull request reviewer`,
@@ -146,48 +172,37 @@ function Roster({ environmentId }: { environmentId: EnvironmentId }) {
     if (!projects.length) openCommandPalette({ open: "add-project" });
     else setEditor({ initialAvatar });
   };
+  const loaded = useAtomValue(
+    serverEnvironment.configValueAtom(environmentId),
+    (config) => config !== null,
+  );
   return (
     <div className="@container scrollbar-gutter-both min-h-0 flex-1 overflow-y-auto overscroll-contain">
-      <div className="mx-auto max-w-[1060px] px-4 py-5 @xl:px-8 @xl:py-8 @4xl:px-12">
+      <div className="mx-auto max-w-[1140px] px-4 py-4 @xl:px-7 @xl:py-6 @4xl:px-12">
+        {!online && (
+          <p
+            role="status"
+            className="mb-4 rounded-lg bg-muted px-4 py-3 text-sm text-muted-foreground"
+          >
+            <T>Reconnect to this environment to manage your Captains.</T>
+          </p>
+        )}
         {selected ? (
           <>
-            <div className="mb-6 flex items-center gap-2">
+            <div className="mb-4 flex items-center gap-2">
               <nav
                 aria-label={gt`Your Captains`}
                 className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto p-0.5"
               >
                 {profiles.map((profile) => (
-                  <button
+                  <CaptainTab
                     key={profile.threadId}
-                    type="button"
-                    aria-pressed={profile === selected}
-                    className={cn(
-                      "flex shrink-0 cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm font-medium transition-colors hover:bg-accent focus-visible:ring-inset focus-visible:ring-2 focus-visible:ring-ring",
-                      profile === selected ? "bg-muted text-foreground" : "text-muted-foreground",
-                    )}
-                    onClick={() => select(profile.threadId)}
-                  >
-                    <CaptainAvatar avatar={profile.avatar} size={25} />
-                    <span
-                      className={cn("max-w-36 truncate", profile !== selected && "@max-md:sr-only")}
-                    >
-                      {profile.name}
-                    </span>
-                    {threads.some(
-                      (thread) =>
-                        (thread.id === profile.threadId ||
-                          thread.lineage.rootThreadId === profile.threadId) &&
-                        (thread.hasPendingApprovals ||
-                          thread.hasPendingUserInput ||
-                          thread.hasActionableProposedPlan),
-                    ) && (
-                      <span
-                        role="img"
-                        aria-label={gt`Needs you`}
-                        className="size-2 rounded-full bg-warning"
-                      />
-                    )}
-                  </button>
+                    environmentId={environmentId}
+                    profile={profile}
+                    selected={selected === profile}
+                    status={status.get(profile.threadId)}
+                    onSelect={() => select(profile.threadId)}
+                  />
                 ))}
               </nav>
               {canEdit && (
@@ -226,6 +241,10 @@ function Roster({ environmentId }: { environmentId: EnvironmentId }) {
               onRemove={() => select(undefined, true)}
             />
           </>
+        ) : !online ? null : !loaded ? (
+          <p role="status" className="py-8 text-center text-sm text-muted-foreground">
+            <T>Loading Captains…</T>
+          </p>
         ) : (
           <div className="mx-auto max-w-[720px] @2xl:pt-12">
             <div className="relative h-28 overflow-hidden rounded-2xl">
@@ -303,7 +322,7 @@ function Roster({ environmentId }: { environmentId: EnvironmentId }) {
           </div>
         )}
       </div>
-      {canEdit && (editor || promote) && (
+      {(editor || (canEdit && promote)) && (
         <CaptainEditor
           environmentId={environmentId}
           {...editor}
@@ -313,5 +332,81 @@ function Roster({ environmentId }: { environmentId: EnvironmentId }) {
         />
       )}
     </div>
+  );
+}
+
+function CaptainTab({
+  environmentId,
+  profile,
+  selected,
+  status,
+  onSelect,
+}: {
+  environmentId: EnvironmentId;
+  profile: CaptainProfile;
+  selected: boolean;
+  status: "attention" | "active" | undefined;
+  onSelect: () => void;
+}) {
+  const gt = useGT();
+  const draft = useThreadHasUnsentDraft(scopeThreadRef(environmentId, profile.threadId));
+  return (
+    <button
+      type="button"
+      aria-pressed={selected}
+      ref={
+        selected
+          ? (node) => {
+              node?.scrollIntoView({ block: "nearest", inline: "nearest" });
+            }
+          : undefined
+      }
+      onKeyDown={(event) => {
+        const current = event.currentTarget;
+        const next =
+          event.key === "ArrowRight"
+            ? current.nextElementSibling
+            : event.key === "ArrowLeft"
+              ? current.previousElementSibling
+              : event.key === "Home"
+                ? current.parentElement?.firstElementChild
+                : event.key === "End"
+                  ? current.parentElement?.lastElementChild
+                  : null;
+        if (next instanceof HTMLButtonElement) {
+          event.preventDefault();
+          next.focus();
+        }
+      }}
+      className={cn(
+        "group flex shrink-0 cursor-pointer items-center gap-2 rounded-xl px-2 py-2 text-sm font-medium transition-colors hover:bg-accent focus-visible:ring-inset focus-visible:ring-2 focus-visible:ring-ring @md:px-3",
+        selected
+          ? "bg-accent text-foreground ring-inset ring-1 ring-border"
+          : "text-muted-foreground hover:text-foreground",
+      )}
+      onClick={onSelect}
+    >
+      <span className="relative flex motion-safe:transition-transform motion-safe:group-hover:-translate-y-0.5">
+        <CaptainAvatar avatar={profile.avatar} size={28} />
+        {status && (
+          <span
+            role="img"
+            aria-label={status === "attention" ? gt`Needs you` : gt`Working`}
+            className={cn(
+              "absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full border-2 border-background",
+              status === "attention" ? "bg-warning" : "bg-success",
+            )}
+          />
+        )}
+      </span>
+      <span className={cn("max-w-32 truncate @max-md:max-w-20", !selected && "@max-md:sr-only")}>
+        {profile.name}
+      </span>
+      {!profile.enabled ? (
+        <PowerOffIcon aria-label={gt`Role off`} className="size-3.5" />
+      ) : (
+        draft && <PencilLineIcon aria-label={gt`Draft`} className="size-3.5" />
+      )}
+    </button>
   );
 }
