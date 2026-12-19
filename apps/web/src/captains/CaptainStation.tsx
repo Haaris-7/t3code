@@ -206,7 +206,10 @@ export function CaptainStation({
           <CaptainAvatar avatar={profile.avatar} size={72} />
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <h2 className="max-w-full truncate text-2xl font-semibold tracking-tight @md:text-3xl">
+              <h2
+                className="max-w-full text-2xl font-semibold tracking-tight wrap-anywhere @md:text-3xl"
+                dir="auto"
+              >
                 {name}
               </h2>
               {!profile.enabled ? (

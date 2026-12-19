@@ -16,6 +16,7 @@ import { useNavigate, useSearch } from "@tanstack/react-router";
 import { T, useGT } from "gt-react";
 import {
   MessageSquarePlusIcon,
+  ChevronsUpDownIcon,
   ChevronRightIcon,
   FolderPlusIcon,
   OrbitIcon,
@@ -47,6 +48,7 @@ import {
   SelectValue,
 } from "../components/ui/select";
 import { isElectron } from "../env";
+import { observeResize } from "../lib/observeResize";
 import { cn } from "../lib/utils";
 import { workspaceAreaProps } from "../lib/workspaceFocus";
 import {
@@ -125,6 +127,7 @@ function Roster({ environmentId, online }: { environmentId: EnvironmentId; onlin
   const navigate = useNavigate();
   const search = useSearch({ from: "/_chat/captains" });
   const profiles = useCaptainProfiles(environmentId);
+  const showSwitcher = profiles.length > avatarIds.length;
   const projects = useProjects().filter((project) => project.environmentId === environmentId);
   const threads = useDestinationThreadShells(true).filter(
     (thread) => thread.environmentId === environmentId,
@@ -211,7 +214,10 @@ function Roster({ environmentId, online }: { environmentId: EnvironmentId; onlin
             <div className="mb-4 flex items-center gap-2">
               <nav
                 aria-label={gt`Your Captains`}
-                className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto p-0.5"
+                className={cn(
+                  "flex min-w-0 flex-1 items-center gap-1 overflow-x-auto p-0.5",
+                  showSwitcher && "@max-md:hidden",
+                )}
               >
                 {profiles.map((profile) => (
                   <CaptainTab
@@ -224,6 +230,16 @@ function Roster({ environmentId, online }: { environmentId: EnvironmentId; onlin
                   />
                 ))}
               </nav>
+              {showSwitcher && (
+                <CaptainSwitcher
+                  profiles={profiles}
+                  selected={selected}
+                  projects={projects}
+                  threads={threads}
+                  status={status}
+                  onSelect={select}
+                />
+              )}
               {picker}
               {canEdit && (
                 <SharedTooltipTrigger
@@ -346,6 +362,136 @@ function Roster({ environmentId, online }: { environmentId: EnvironmentId; onlin
   );
 }
 
+function CaptainSwitcher({
+  profiles,
+  selected,
+  projects,
+  threads,
+  status,
+  onSelect,
+}: {
+  profiles: readonly CaptainProfile[];
+  selected: CaptainProfile;
+  projects: ReturnType<typeof useProjects>;
+  threads: ReturnType<typeof useDestinationThreadShells>;
+  status: ReadonlyMap<ThreadId, "attention" | "active">;
+  onSelect: (id: ThreadId) => void;
+}) {
+  const gt = useGT();
+  const [open, setOpen] = useState(false);
+  const needsAttention = profiles.some(
+    (profile) => profile !== selected && status.get(profile.threadId) === "attention",
+  );
+  const names = new Map(projects.map((project) => [project.id, project.title]));
+  const projectByThread = new Map(
+    open ? threads.map((thread) => [thread.id, names.get(thread.projectId)]) : [],
+  );
+  return (
+    <Combobox
+      items={profiles}
+      value={selected}
+      open={open}
+      onOpenChange={setOpen}
+      itemToStringLabel={(profile) => profile.name}
+      itemToStringValue={(profile) => profile.threadId}
+      filter={(profile, query) => {
+        const term = query.trim().toLocaleLowerCase();
+        return [profile.name, projectByThread.get(profile.threadId), profile.mission].some((text) =>
+          text?.toLocaleLowerCase().includes(term),
+        );
+      }}
+      autoHighlight
+      onValueChange={(profile) => {
+        if (profile) onSelect(profile.threadId);
+      }}
+    >
+      <ComboboxTrigger
+        aria-label={gt`Your Captains`}
+        className="min-w-0 flex-1 @md:flex-none"
+        render={<Button variant="outline" size="sm-touch" />}
+      >
+        <span className="flex min-w-0 flex-1 items-center gap-2 @md:hidden">
+          <CaptainAvatar avatar={selected.avatar} size={28} />
+          <span className="truncate" dir="auto">
+            {selected.name}
+          </span>
+        </span>
+        <span className="relative">
+          <ChevronsUpDownIcon className="size-4" />
+          {needsAttention && (
+            <span
+              role="img"
+              aria-label={gt`Needs you`}
+              className="absolute -top-1 -right-1 size-2 rounded-full bg-warning"
+            />
+          )}
+        </span>
+      </ComboboxTrigger>
+      <ComboboxPopup align="end" className="w-80">
+        <ComboboxSearchInput
+          placeholder={gt({ context: "search field placeholder" })`Search`}
+          aria-label={gt`Your Captains`}
+        />
+        <ComboboxEmpty>{gt`No results found.`}</ComboboxEmpty>
+        <ComboboxList scrollAreaClassName="max-h-72">
+          {(profile: CaptainProfile) => {
+            const state = status.get(profile.threadId);
+            const label =
+              state === "attention"
+                ? gt`Needs you`
+                : state === "active"
+                  ? gt`Working`
+                  : !profile.enabled
+                    ? gt`Role off`
+                    : null;
+            return (
+              <ComboboxItem key={profile.threadId} value={profile}>
+                <CaptainAvatar avatar={profile.avatar} size={28} />
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-baseline gap-2">
+                    <span className="truncate font-medium" dir="auto">
+                      {profile.name}
+                    </span>
+                    {label && (
+                      <span
+                        className={cn(
+                          "shrink-0 text-xs",
+                          state === "attention"
+                            ? "text-warning-foreground"
+                            : "text-muted-foreground",
+                        )}
+                      >
+                        {label}
+                      </span>
+                    )}
+                  </span>
+                  <span className="block truncate text-xs text-muted-foreground" dir="auto">
+                    {[projectByThread.get(profile.threadId), profile.mission]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </span>
+                </span>
+              </ComboboxItem>
+            );
+          }}
+        </ComboboxList>
+      </ComboboxPopup>
+    </Combobox>
+  );
+}
+
+function keepCaptainVisible(node: HTMLButtonElement | null) {
+  const roster = node?.parentElement;
+  if (!node || !roster) return;
+  if (roster.clientWidth) node.scrollIntoView({ block: "nearest", inline: "nearest" });
+  return observeResize([roster, node], () => {
+    const tab = node.getBoundingClientRect();
+    const bounds = roster.getBoundingClientRect();
+    if (tab.left < bounds.left) roster.scrollLeft += tab.left - bounds.left;
+    else if (tab.right > bounds.right) roster.scrollLeft += tab.right - bounds.right;
+  });
+}
+
 function CaptainTab({
   environmentId,
   profile,
@@ -369,13 +515,7 @@ function CaptainTab({
         <button
           type="button"
           aria-pressed={selected}
-          ref={
-            selected
-              ? (node) => {
-                  node?.scrollIntoView({ block: "nearest", inline: "nearest" });
-                }
-              : undefined
-          }
+          ref={selected ? keepCaptainVisible : undefined}
           onKeyDown={(event) => {
             const current = event.currentTarget;
             const next =

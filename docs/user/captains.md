@@ -6,7 +6,9 @@ A Captain is a regular T3 thread with a standing brief, editable memory and a cr
 
 Open **Captains** in the sidebar or run **Open Captains** in the command palette. Choose the environment where you want the work to run. Pick a template or **Write my own**, then choose a project, model and permission mode. Changing the portrait leaves the instructions alone. Under **Memory and worker settings**, set the worker limit, choose a shared checkout or separate Git worktrees, and write any notes you want the Captain to remember. Creating a Captain starts no model work until you send a message or schedule one.
 
-To keep an existing conversation, open it and run **Make this thread a Captain** from the command palette. Promotion keeps the project, history, model and permissions. You can also choose **Promote a thread** in the workspace and search by title, project or branch. To go back to a Captain later, search for its name in the command palette.
+To keep an existing conversation, open it and run **Make this thread a Captain** from the command palette. Promotion keeps the project, history, model and permissions. You can also choose **Promote a thread** in the workspace and search by title, project or branch.
+
+To go back to a Captain later, search for its name in the command palette. With five or more Captains, the roster also has a picker that searches names, projects and standing briefs. On a phone, tap the selected Captain’s name to open it.
 
 ## Work with a crew
 
