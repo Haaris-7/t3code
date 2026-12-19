@@ -11,8 +11,9 @@ import type {
 import { createModelSelection, resolveSelectableModel } from "@t3tools/shared/model";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import { msg, T, useGT, useMessages } from "gt-react";
-import { ChevronDownIcon, SlidersHorizontalIcon } from "lucide-react";
+import { CheckIcon, ChevronDownIcon, SlidersHorizontalIcon } from "lucide-react";
 import { type FormEvent, useId, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 
 import { ProviderModelPicker } from "~/components/chat/ProviderModelPicker";
 import {
@@ -20,6 +21,15 @@ import {
   resolveRuntimeModeOptions,
 } from "~/components/chat/runtimeModeConfig";
 import { SETTINGS_PICKER_TRIGGER_CLASSNAME } from "~/components/settings/settingsLayout";
+import {
+  AlertDialog,
+  AlertDialogClose,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogPopup,
+  AlertDialogTitle,
+} from "~/components/ui/alert-dialog";
 import { Button } from "~/components/ui/button";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "~/components/ui/collapsible";
 import {
@@ -55,7 +65,7 @@ import { runtimeModeLimitsTarget, useProviderRuntimeModeLimits } from "~/state/r
 import { EMPTY_SERVER_PROVIDERS } from "~/state/server";
 
 import { CaptainAvatar, avatarIds } from "./CaptainAvatar";
-import { useCaptainActions } from "./useCaptainActions";
+import { useCaptainActions, useCaptainProfiles } from "./useCaptainActions";
 
 const rolePresets = [
   {
@@ -87,6 +97,113 @@ const rolePresets = [
       "Reproduce incoming bugs, narrow down likely causes, and delegate independent investigations. Prioritize fixes by impact and explain how to verify them.",
   },
 ] as const;
+
+type RolePreset = (typeof rolePresets)[number];
+
+function availablePresetName(name: string, profiles: readonly CaptainProfile[]) {
+  const names = new Set(profiles.map((profile) => profile.name.trim().toLowerCase()));
+  const normalizedName = name.toLowerCase();
+  if (!names.has(normalizedName)) return name;
+
+  let number = 2;
+  while (names.has(`${normalizedName} ${number}`)) number += 1;
+  return `${name} ${number}`;
+}
+
+function CaptainRolePresets({
+  selected,
+  disabled,
+  onSelect,
+}: {
+  selected: RolePreset | null;
+  disabled: boolean;
+  onSelect: (preset: RolePreset | null) => void;
+}) {
+  const messages = useMessages();
+  const legendId = useId();
+
+  return (
+    <div className="grid gap-2" role="group" aria-labelledby={legendId}>
+      <div className="flex flex-wrap items-center justify-between gap-x-2">
+        <h3 id={legendId} className="text-sm font-medium">
+          <T>Role template</T>
+        </h3>
+        <Button
+          type="button"
+          size="sm-multiline"
+          variant={selected === null ? "secondary" : "ghost"}
+          aria-pressed={selected === null}
+          onClick={() => onSelect(null)}
+          disabled={disabled}
+        >
+          {selected === null && <CheckIcon aria-hidden />}
+          <T>Write my own</T>
+        </Button>
+      </div>
+      <div className="grid grid-cols-2 gap-2 max-[350px]:grid-cols-1">
+        {rolePresets.map((preset) => (
+          <button
+            key={preset.avatar}
+            type="button"
+            aria-pressed={selected === preset}
+            disabled={disabled}
+            className="flex min-h-14 min-w-0 items-center gap-2.5 rounded-lg border border-border bg-muted/35 px-2.5 py-2 text-start transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-64 aria-pressed:border-ring/75 aria-pressed:bg-accent"
+            onClick={() => onSelect(preset)}
+          >
+            <CaptainAvatar avatar={preset.avatar} size={28} />
+            <span className="grid min-w-0 flex-1 gap-0.5 wrap-anywhere">
+              <span className="text-sm leading-tight font-medium">{messages(preset.role)}</span>
+              <span className="flex items-center gap-1.5 text-xs leading-tight text-muted-foreground">
+                {preset.name}
+                {selected === preset && <CheckIcon aria-hidden className="size-3 shrink-0" />}
+              </span>
+            </span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function CaptainPortraitPicker({
+  name,
+  avatar,
+  disabled,
+  onChange,
+}: {
+  name: string;
+  avatar: string;
+  disabled: boolean;
+  onChange: (avatar: string) => void;
+}) {
+  const gt = useGT();
+
+  return (
+    <fieldset className="min-w-0" disabled={disabled}>
+      <legend className="mb-1.5 text-base/4.5 font-medium sm:text-sm/4">
+        <T>Portrait</T>
+      </legend>
+      <div className="flex flex-wrap gap-1.5">
+        {rolePresets.map((preset) => (
+          <label
+            key={preset.avatar}
+            className="relative flex size-10 cursor-pointer items-center justify-center rounded-lg border border-border bg-muted/35 transition-colors hover:bg-accent has-checked:border-ring/75 has-checked:bg-accent has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-ring"
+          >
+            <input
+              type="radio"
+              name={name}
+              className="sr-only"
+              aria-label={gt`Portrait: ${{ portrait: preset.name }}`}
+              checked={avatar === preset.avatar}
+              onChange={() => onChange(preset.avatar)}
+            />
+            <CaptainAvatar avatar={preset.avatar} size={28} />
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
 
 type CaptainEditorProps = {
   environmentId: EnvironmentId;
@@ -159,18 +276,26 @@ function useCaptainLaunch(environmentId: EnvironmentId, creating: boolean) {
       project?.workspaceRoot ?? null,
     ),
   );
-  const { mode, modes } = resolveCompatibleRuntimeMode(
-    chosenRuntimeMode ?? projectSettings.defaultRuntimeMode,
+  const preferredRuntimeMode = chosenRuntimeMode ?? projectSettings.defaultRuntimeMode;
+  const { modes } = resolveCompatibleRuntimeMode(
+    preferredRuntimeMode,
     modelEntry?.snapshot.supportedRuntimeModes,
   );
   const runtimeOptions = resolveRuntimeModeOptions(modes, managedPolicy, messages, runtimeLimits);
   const runtimeOption =
-    runtimeOptions.find((option) => option.mode === mode && !option.disabledReason) ??
-    runtimeOptions.find((option) => !option.disabledReason);
+    runtimeOptions.find(
+      (option) => option.mode === preferredRuntimeMode && !option.disabledReason,
+    ) ??
+    (chosenRuntimeMode === null
+      ? runtimeOptions.find(
+          (option) => option.mode === "approval-required" && !option.disabledReason,
+        )
+      : undefined);
 
   return {
     projects,
     project,
+    projectId,
     setProjectId,
     model,
     chosenModel,
@@ -179,11 +304,17 @@ function useCaptainLaunch(environmentId: EnvironmentId, creating: boolean) {
     optionsByInstance,
     runtimeOption,
     runtimeOptions,
+    chosenRuntimeMode,
     setRuntimeMode,
   };
 }
 
-export function CaptainEditor({
+export function CaptainEditor(props: CaptainEditorProps) {
+  const target = props.profile?.threadId ?? props.promoteId ?? "new";
+  return <CaptainEditorForm key={`${props.environmentId}/${target}`} {...props} />;
+}
+
+function CaptainEditorForm({
   environmentId,
   profile,
   promoteId,
@@ -198,48 +329,124 @@ export function CaptainEditor({
   const savingRef = useRef(false);
   const threadId = profile?.threadId ?? promoteId;
   const creating = threadId === undefined;
+  const profiles = useCaptainProfiles(environmentId);
+  const savedProfile =
+    profile && (profiles.find((candidate) => candidate.threadId === threadId) ?? profile);
   const promotedTitle = useQuietThreadShellSelector(
     promoteId ? scopeThreadRef(environmentId, promoteId) : null,
     (thread) => thread?.title,
   );
   const startingPreset =
     rolePresets.find((preset) => preset.avatar === initialAvatar) ?? rolePresets[0];
-  const [avatar, setAvatar] = useState(profile?.avatar ?? initialAvatar ?? startingPreset.avatar);
-  const [nameOverride, setName] = useState<string | null>(profile?.name ?? null);
-  const [mission, setMission] = useState(
-    profile?.mission ?? (creating ? startingPreset.mission : ""),
-  );
-  const [memory, setMemory] = useState(profile?.memory ?? "");
-  const [isolation, setIsolation] = useState<CaptainProfile["isolation"]>(
-    profile?.isolation ?? "shared",
-  );
-  const [maxWorkers, setMaxWorkers] = useState(String(profile?.maxWorkers ?? 4));
+  const defaultAvatar = savedProfile?.avatar ?? initialAvatar ?? startingPreset.avatar;
+  const defaultMission = savedProfile?.mission ?? (creating ? startingPreset.mission : "");
+  const defaultMemory = savedProfile?.memory ?? "";
+  const defaultIsolation = savedProfile?.isolation ?? "shared";
+  const defaultMaxWorkers = String(savedProfile?.maxWorkers ?? 4);
+  const [preset, setPreset] = useState<RolePreset | null>(creating ? startingPreset : null);
+  const [avatarOverride, setAvatar] = useState<string | null>(null);
+  const [nameOverride, setName] = useState<string | null>(null);
+  const [missionOverride, setMission] = useState<string | null>(null);
+  const [memoryOverride, setMemory] = useState<string | null>(null);
+  const [isolationOverride, setIsolation] = useState<CaptainProfile["isolation"] | null>(null);
+  const [workersOverride, setMaxWorkers] = useState<string | null>(null);
+  const [advancedOpen, setAdvancedOpen] = useState(Boolean(profile));
+  const [submitted, setSubmitted] = useState(false);
+  const [confirmation, setConfirmation] = useState<"discard" | RolePreset | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const launch = useCaptainLaunch(environmentId, creating);
-  const name =
-    nameOverride ?? (creating ? startingPreset.name : (promotedTitle?.slice(0, 60) ?? ""));
+  const originalName = savedProfile?.name ?? promotedTitle?.slice(0, 60) ?? "";
+  const initialName = creating ? availablePresetName(startingPreset.name, profiles) : originalName;
+  const name = nameOverride ?? (preset ? availablePresetName(preset.name, profiles) : originalName);
+  const avatar = avatarOverride ?? preset?.avatar ?? defaultAvatar;
+  const visibleAvatar = avatarIds.find((id) => id === avatar) ?? avatarIds[0];
+  const mission = missionOverride ?? defaultMission;
+  const memory = memoryOverride ?? defaultMemory;
+  const isolation = isolationOverride ?? defaultIsolation;
+  const maxWorkers = workersOverride ?? defaultMaxWorkers;
+  const dirty =
+    name !== initialName ||
+    avatar !== defaultAvatar ||
+    mission !== defaultMission ||
+    memory !== defaultMemory ||
+    isolation !== defaultIsolation ||
+    maxWorkers !== defaultMaxWorkers ||
+    launch.projectId !== null ||
+    launch.chosenModel !== null ||
+    launch.chosenRuntimeMode !== null;
   const workerLimit = Number(maxWorkers);
-  const canLaunch = Boolean(launch.project && launch.model && launch.runtimeOption);
-  const canSave =
-    Boolean(name.trim() && (!creating || mission.trim())) &&
-    Number.isInteger(workerLimit) &&
-    workerLimit >= 1 &&
-    workerLimit <= 12 &&
-    (!creating || canLaunch);
+  const nameError = name.trim() ? null : gt`Enter a name for the Captain.`;
+  const missionError =
+    !profile && !mission.trim() ? gt`Describe the work this Captain should handle.` : null;
+  const workersError =
+    !Number.isInteger(workerLimit) || workerLimit < 1 || workerLimit > 12
+      ? gt`Enter a whole number from 1 to 12.`
+      : null;
+  const hasRuntimeOptions = launch.runtimeOptions.some((option) => !option.disabledReason);
+  const launchIssue = !creating
+    ? null
+    : !launch.project
+      ? {
+          field: "launch-issue",
+          message: gt`Add or choose a project on this environment to create a Captain.`,
+        }
+      : !launch.model
+        ? { field: "model-picker", message: gt`Choose an available model for this project.` }
+        : !launch.runtimeOption
+          ? {
+              field: hasRuntimeOptions ? "runtime" : "launch-issue",
+              message: hasRuntimeOptions
+                ? gt`Choose permissions available for this model and project.`
+                : gt`Choose a different model or project to use an available permission mode.`,
+            }
+          : null;
+  const invalidField = nameError
+    ? "name"
+    : missionError
+      ? "mission"
+      : (launchIssue?.field ?? (workersError ? "workers" : null));
+
+  function choosePreset(next: RolePreset | null) {
+    if (next === preset) return;
+    if (next && mission.trim() && mission !== (preset?.mission ?? "") && mission !== next.mission) {
+      setConfirmation(next);
+      return;
+    }
+    if (next || mission === preset?.mission) setMission(next?.mission ?? "");
+    setPreset(next);
+  }
+
+  function requestClose() {
+    if (savingRef.current || confirmation) return;
+    if (dirty) setConfirmation("discard");
+    else onClose();
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (savingRef.current || !canSave) return;
+    if (savingRef.current || confirmation) return;
+    if (invalidField) {
+      const form = event.currentTarget;
+      flushSync(() => {
+        setSubmitted(true);
+        setError(null);
+        if (invalidField === "workers") setAdvancedOpen(true);
+      });
+      const target = form.ownerDocument.getElementById(`${formId}-${invalidField}`);
+      const picker = invalidField === "model-picker" ? target?.querySelector("button") : null;
+      (picker ?? target)?.focus();
+      return;
+    }
 
     const draft = {
       avatar,
       name: name.trim(),
-      mission: mission.trim(),
+      mission: missionOverride === null && savedProfile ? mission : mission.trim(),
       memory,
       isolation,
       maxWorkers: workerLimit,
-      enabled: profile?.enabled ?? true,
+      enabled: savedProfile?.enabled ?? true,
     };
     const { project, model, runtimeOption } = launch;
 
@@ -273,11 +480,14 @@ export function CaptainEditor({
   return (
     <Dialog
       open
-      onOpenChange={(open) => {
-        if (!open && !savingRef.current) onClose();
+      onOpenChange={(open, details) => {
+        if (!open) {
+          details.cancel();
+          requestClose();
+        }
       }}
     >
-      <DialogPopup className="sm:max-w-[36rem]" showCloseButton={!saving}>
+      <DialogPopup className="sm:max-w-[40rem]" showCloseButton={!saving}>
         <DialogHeader>
           <div className="flex items-center gap-3 pe-8">
             <div
@@ -297,10 +507,12 @@ export function CaptainEditor({
                 )}
               </DialogTitle>
               <DialogDescription>
-                {promoteId && !profile ? (
-                  <T>Give this thread a role and let it coordinate workers.</T>
+                {profile ? (
+                  <T>Update what this Captain handles and remembers across runs.</T>
+                ) : promoteId ? (
+                  <T>Keep the conversation and give this thread a lasting role.</T>
                 ) : (
-                  <T>Define the role this Captain will play on your team.</T>
+                  <T>Set up a persistent assistant to coordinate work in a project.</T>
                 )}
               </DialogDescription>
             </div>
@@ -309,95 +521,51 @@ export function CaptainEditor({
         <DialogPanel>
           <form
             id={formId}
-            className="space-y-4"
+            className="space-y-5"
+            noValidate
             onSubmit={submit}
             onKeyDown={(event) => {
               if (
                 event.key !== "Enter" ||
                 (!event.metaKey && !event.ctrlKey) ||
-                event.nativeEvent.isComposing
+                event.nativeEvent.isComposing ||
+                event.defaultPrevented
               )
                 return;
               event.preventDefault();
               event.currentTarget.requestSubmit();
             }}
           >
-            {creating ? (
-              <fieldset className="min-w-0" disabled={saving}>
-                <legend className="mb-1.5 text-sm font-medium">
-                  <T>Start from a role</T>
-                </legend>
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                  {rolePresets.map((preset) => {
-                    const selected =
-                      avatar === preset.avatar &&
-                      name === preset.name &&
-                      mission === preset.mission;
-                    return (
-                      <button
-                        key={preset.avatar}
-                        type="button"
-                        aria-pressed={selected}
-                        className="flex min-w-0 flex-col items-start gap-1 rounded-lg border border-border bg-muted/35 px-2.5 py-2 text-start transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring aria-pressed:border-ring/75 aria-pressed:bg-accent"
-                        onClick={() => {
-                          setAvatar(preset.avatar);
-                          setName(preset.name);
-                          setMission(preset.mission);
-                        }}
-                      >
-                        <span className="flex items-center gap-1.5">
-                          <span aria-hidden>
-                            <CaptainAvatar avatar={preset.avatar} size={25} />
-                          </span>
-                          <span className="text-sm font-semibold">{preset.name}</span>
-                        </span>
-                        <span className="text-xs text-muted-foreground">
-                          {messages(preset.role)}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </fieldset>
-            ) : (
-              <fieldset className="min-w-0" disabled={saving}>
-                <legend className="mb-1.5 text-sm font-medium">
-                  <T>Portrait</T>
-                </legend>
-                <div className="flex flex-wrap gap-2">
-                  {avatarIds.map((id) => (
-                    <label
-                      key={id}
-                      className="relative flex size-10 cursor-pointer items-center justify-center rounded-lg border border-border bg-muted/35 transition-colors hover:bg-accent has-checked:border-ring/75 has-checked:bg-accent has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-ring"
-                    >
-                      <input
-                        type="radio"
-                        name={`${formId}-portrait`}
-                        className="sr-only"
-                        aria-label={gt`Portrait: ${{ portrait: rolePresets.find((preset) => preset.avatar === id)?.name ?? id }}`}
-                        checked={avatar === id}
-                        onChange={() => setAvatar(id)}
-                      />
-                      <span aria-hidden>
-                        <CaptainAvatar avatar={id} size={31} />
-                      </span>
-                    </label>
-                  ))}
-                </div>
-              </fieldset>
+            {creating && (
+              <CaptainRolePresets selected={preset} onSelect={choosePreset} disabled={saving} />
             )}
 
-            <div className="grid gap-1.5">
-              <Label htmlFor={`${formId}-name`}>
-                <T>Name</T>
-              </Label>
-              <Input
-                id={`${formId}-name`}
-                value={name}
-                onChange={(event) => setName(event.currentTarget.value)}
-                maxLength={60}
-                autoComplete="off"
-                required
+            <div className="grid items-start gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
+              <div className="grid min-w-0 gap-1.5">
+                <Label htmlFor={`${formId}-name`}>
+                  <T>Name</T>
+                </Label>
+                <Input
+                  id={`${formId}-name`}
+                  value={name}
+                  onChange={(event) => setName(event.currentTarget.value)}
+                  maxLength={60}
+                  autoComplete="off"
+                  required
+                  aria-invalid={submitted && Boolean(nameError)}
+                  aria-describedby={submitted && nameError ? `${formId}-name-error` : undefined}
+                  disabled={saving}
+                />
+                {submitted && nameError && (
+                  <p id={`${formId}-name-error`} className="text-sm text-destructive-foreground">
+                    {nameError}
+                  </p>
+                )}
+              </div>
+              <CaptainPortraitPicker
+                name={`${formId}-portrait`}
+                avatar={visibleAvatar}
+                onChange={setAvatar}
                 disabled={saving}
               />
             </div>
@@ -413,23 +581,27 @@ export function CaptainEditor({
                 placeholder={gt`What should this Captain own, delegate, and verify?`}
                 rows={3}
                 maxLength={4000}
-                required={creating}
+                required={!profile}
+                aria-invalid={submitted && Boolean(missionError)}
+                aria-describedby={submitted && missionError ? `${formId}-mission-error` : undefined}
                 disabled={saving}
               />
+              {submitted && missionError && (
+                <p id={`${formId}-mission-error`} className="text-sm text-destructive-foreground">
+                  {missionError}
+                </p>
+              )}
             </div>
 
             {creating ? (
-              <div className="grid grid-cols-2 items-start gap-x-3 gap-y-3 sm:grid-cols-3">
-                <div className="col-span-2 grid min-w-0 gap-1.5 sm:col-span-1">
+              <div className="grid grid-cols-2 items-start gap-3 border-t border-border pt-4 max-[350px]:grid-cols-1 sm:grid-cols-3">
+                <div className="col-span-full grid min-w-0 gap-1.5 sm:col-span-1">
                   <Label htmlFor={`${formId}-project`}>
                     <T>Project</T>
                   </Label>
                   <Select
                     value={launch.project?.id ?? null}
-                    onValueChange={(value) => {
-                      launch.setProjectId(value);
-                      launch.setChosenModel(null);
-                    }}
+                    onValueChange={launch.setProjectId}
                     disabled={saving || launch.projects.length === 0}
                   >
                     <SelectTrigger id={`${formId}-project`}>
@@ -460,9 +632,13 @@ export function CaptainEditor({
                 </div>
 
                 <div
+                  id={`${formId}-model-picker`}
                   className="grid min-w-0 gap-1.5"
                   role="group"
                   aria-labelledby={`${formId}-model`}
+                  aria-describedby={
+                    launchIssue?.field === "model-picker" ? `${formId}-launch-issue` : undefined
+                  }
                 >
                   <span id={`${formId}-model`} className="text-base/4.5 sm:text-sm/4 font-medium">
                     <T>Model</T>
@@ -477,6 +653,7 @@ export function CaptainEditor({
                     modelOptionsByInstance={launch.optionsByInstance}
                     size="sm"
                     triggerClassName={SETTINGS_PICKER_TRIGGER_CLASSNAME}
+                    {...(!launch.model ? { triggerLabel: gt`Choose model` } : {})}
                     disabled={saving || !launch.project}
                     onInstanceModelChange={(instanceId, model) =>
                       launch.setChosenModel(createModelSelection(instanceId, model))
@@ -493,7 +670,13 @@ export function CaptainEditor({
                     onValueChange={launch.setRuntimeMode}
                     disabled={saving || !launch.model}
                   >
-                    <SelectTrigger id={`${formId}-runtime`}>
+                    <SelectTrigger
+                      id={`${formId}-runtime`}
+                      aria-invalid={submitted && launchIssue?.field === "runtime"}
+                      aria-describedby={
+                        launchIssue?.field === "runtime" ? `${formId}-launch-issue` : undefined
+                      }
+                    >
                       <SelectValue placeholder={gt`Choose permissions`}>
                         {launch.runtimeOption?.label}
                       </SelectValue>
@@ -506,11 +689,11 @@ export function CaptainEditor({
                           label={option.label}
                           disabled={Boolean(option.disabledReason)}
                         >
-                          <span className="flex items-center gap-2">
-                            <option.icon />
+                          <span className="flex items-center gap-2 wrap-anywhere">
+                            <option.icon aria-hidden />
                             {option.label}
                           </span>
-                          <span className="block max-w-60 text-xs text-muted-foreground">
+                          <span className="block max-w-60 text-xs wrap-anywhere text-muted-foreground">
                             {option.disabledReason ?? option.description}
                           </span>
                         </SelectItem>
@@ -519,29 +702,31 @@ export function CaptainEditor({
                   </Select>
                 </div>
 
-                {!canLaunch && (
-                  <p className="col-span-full text-xs text-muted-foreground">
-                    {!launch.project ? (
-                      <T>Add or choose a project on this environment to create a Captain.</T>
-                    ) : !launch.model ? (
-                      <T>Choose an available model for this project.</T>
-                    ) : (
-                      <T>This model has no available permission modes for the selected project.</T>
-                    )}
+                {launchIssue && (
+                  <p
+                    id={`${formId}-launch-issue`}
+                    tabIndex={-1}
+                    className={
+                      submitted
+                        ? "col-span-full text-sm text-destructive-foreground"
+                        : "col-span-full text-sm text-muted-foreground"
+                    }
+                  >
+                    {launchIssue.message}
                   </p>
                 )}
               </div>
             ) : null}
 
             <div className="border-t border-border pt-2">
-              <Collapsible defaultOpen={Boolean(profile)}>
+              <Collapsible open={advancedOpen} onOpenChange={setAdvancedOpen}>
                 <CollapsibleTrigger
                   className="group"
-                  render={<Button size="sm" variant="ghost" type="button" />}
+                  render={<Button size="sm-multiline" variant="ghost" type="button" />}
                   disabled={saving}
                 >
                   <SlidersHorizontalIcon aria-hidden />
-                  <T>Advanced</T>
+                  <T>Memory and worker settings</T>
                   <ChevronDownIcon
                     aria-hidden
                     className="transition-transform group-data-panel-open:rotate-180 motion-reduce:transition-none"
@@ -563,7 +748,7 @@ export function CaptainEditor({
                         disabled={saving}
                       />
                     </div>
-                    <div className="grid grid-cols-[minmax(0,1fr)_6.5rem] gap-3">
+                    <div className="grid items-start gap-3 sm:grid-cols-2">
                       <div className="grid min-w-0 gap-1.5">
                         <Label htmlFor={`${formId}-isolation`}>
                           <T>Worker workspace</T>
@@ -605,8 +790,20 @@ export function CaptainEditor({
                           required
                           value={maxWorkers}
                           onChange={(event) => setMaxWorkers(event.currentTarget.value)}
+                          aria-invalid={submitted && Boolean(workersError)}
+                          aria-describedby={
+                            submitted && workersError ? `${formId}-workers-error` : undefined
+                          }
                           disabled={saving}
                         />
+                        {submitted && workersError && (
+                          <p
+                            id={`${formId}-workers-error`}
+                            className="text-sm text-destructive-foreground"
+                          >
+                            {workersError}
+                          </p>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -615,16 +812,28 @@ export function CaptainEditor({
             </div>
           </form>
         </DialogPanel>
-        <DialogFooter className="flex-wrap max-sm:flex-row max-sm:justify-end">
+        <DialogFooter className="flex-row flex-wrap items-center justify-end">
           {error ? (
             <p role="alert" className="w-full wrap-anywhere text-sm text-destructive-foreground">
               {error}
             </p>
           ) : null}
-          <Button type="button" variant="outline" onClick={onClose} disabled={saving}>
+          <p
+            role="status"
+            className="me-auto text-xs text-muted-foreground max-sm:w-full empty:sr-only"
+          >
+            {dirty && <T>Unsaved changes</T>}
+          </p>
+          <Button
+            type="button"
+            size="multiline"
+            variant="outline"
+            onClick={requestClose}
+            disabled={saving}
+          >
             <T>Cancel</T>
           </Button>
-          <Button type="submit" form={formId} disabled={!canSave || saving} aria-busy={saving}>
+          <Button type="submit" size="multiline" form={formId} disabled={saving} aria-busy={saving}>
             {saving ? (
               <T>Saving…</T>
             ) : profile ? (
@@ -636,6 +845,51 @@ export function CaptainEditor({
             )}
           </Button>
         </DialogFooter>
+        <AlertDialog
+          open={confirmation !== null}
+          onOpenChange={(open) => {
+            if (!open) setConfirmation(null);
+          }}
+        >
+          <AlertDialogPopup>
+            <AlertDialogHeader>
+              <AlertDialogTitle>
+                {confirmation === "discard" ? (
+                  <T>Discard unsaved changes?</T>
+                ) : (
+                  <T>Replace role instructions?</T>
+                )}
+              </AlertDialogTitle>
+              <AlertDialogDescription>
+                {confirmation === "discard" ? (
+                  <T>Closing the editor will discard this draft.</T>
+                ) : (
+                  <T>The new template will replace the role instructions you wrote.</T>
+                )}
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogClose render={<Button variant="outline" size="multiline" />}>
+                <T>Keep editing</T>
+              </AlertDialogClose>
+              <Button
+                size="multiline"
+                variant="destructive"
+                onClick={() => {
+                  setConfirmation(null);
+                  if (confirmation === "discard") {
+                    onClose();
+                  } else if (confirmation) {
+                    setPreset(confirmation);
+                    setMission(confirmation.mission);
+                  }
+                }}
+              >
+                {confirmation === "discard" ? <T>Discard draft</T> : <T>Replace instructions</T>}
+              </Button>
+            </AlertDialogFooter>
+          </AlertDialogPopup>
+        </AlertDialog>
       </DialogPopup>
     </Dialog>
   );
