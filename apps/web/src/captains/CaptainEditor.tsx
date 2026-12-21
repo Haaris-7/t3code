@@ -390,6 +390,7 @@ function CaptainEditorForm({
     launch.projectChanged ||
     launch.chosenModel !== null ||
     launch.chosenRuntimeMode !== null;
+  const saveBlocked = removed || conflict || (profile !== undefined && !dirty);
   const workerLimit = Number(maxWorkers);
   const nameError = name.trim() ? null : gt`Enter a name for the Captain.`;
   const missionError =
@@ -450,7 +451,7 @@ function CaptainEditorForm({
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (savingRef.current || confirmation || removed || conflict) return;
+    if (savingRef.current || confirmation || saveBlocked) return;
     if (invalidField) {
       const form = event.currentTarget;
       flushSync(() => {
@@ -875,7 +876,7 @@ function CaptainEditorForm({
             type="submit"
             size="multiline"
             form={formId}
-            disabled={saving || removed || conflict}
+            disabled={saving || saveBlocked}
             aria-busy={saving}
           >
             {saving ? (
