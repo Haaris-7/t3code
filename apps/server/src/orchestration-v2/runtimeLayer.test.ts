@@ -2149,64 +2149,70 @@ it.layer(layerTest)("OrchestrationV2LayerLive", (it) => {
     }),
   );
 
-  it.effect("caps concurrent Captain delegations and releases the cap on demotion", () =>
-    Effect.gen(function* () {
-      const orchestrator = yield* Orchestrator.OrchestratorV2;
-      const settings = yield* ServerSettings.ServerSettingsService;
-      const threadId = ThreadId.make("runtime-captain-limit");
-      yield* settings.updateSettings({
-        setCaptain: {
-          threadId,
-          name: "Release Captain",
-          avatar: "🧭",
-          mission: "Coordinate the release.",
-          memory: "",
-          isolation: "shared",
-          maxWorkers: 1,
-          enabled: true,
-        },
-      });
-      yield* orchestrator.dispatch({
-        type: "thread.create",
-        createdBy: "user",
-        creationSource: "web",
-        commandId: CommandId.make(`${threadId}:create`),
+  const startCaptain = Effect.fnUntraced(function* (threadId: ThreadId) {
+    const orchestrator = yield* Orchestrator.OrchestratorV2;
+    const settings = yield* ServerSettings.ServerSettingsService;
+    yield* settings.updateSettings({
+      setCaptain: {
         threadId,
-        projectId: ProjectId.make("runtime-captain-project"),
-        title: "Release Captain",
+        name: "Release Captain",
+        avatar: "🧭",
+        mission: "Coordinate the release.",
+        memory: "",
+        isolation: "shared",
+        maxWorkers: 1,
+        enabled: true,
+      },
+    });
+    yield* orchestrator.dispatch({
+      type: "thread.create",
+      createdBy: "user",
+      creationSource: "web",
+      commandId: CommandId.make(`${threadId}:create`),
+      threadId,
+      projectId: ProjectId.make("runtime-captain-project"),
+      title: "Release Captain",
+      modelSelection,
+      runtimeMode: "full-access",
+      interactionMode: "default",
+      branch: null,
+      worktreePath: process.cwd(),
+    });
+    yield* orchestrator.dispatch({
+      type: "message.dispatch",
+      createdBy: "user",
+      creationSource: "web",
+      commandId: CommandId.make(`${threadId}:first`),
+      threadId,
+      messageId: MessageId.make(`${threadId}:first`),
+      text: "Coordinate the release.",
+      attachments: [],
+      dispatchMode: { type: "start_immediately" },
+    });
+    const parentRun = (yield* orchestrator.getThreadProjection(threadId)).runs[0]!;
+    const delegate = (task: string, manual = false) =>
+      orchestrator.dispatch({
+        type: "delegated_task.request",
+        createdBy: manual ? "user" : "agent",
+        creationSource: manual ? "web" : "mcp",
+        ...(manual ? { captainAssignment: true as const } : {}),
+        commandId: CommandId.make(`${threadId}:${task}`),
+        parentThreadId: threadId,
+        parentRunId: parentRun.id,
+        parentNodeId: parentRun.rootNodeId!,
+        task,
         modelSelection,
         runtimeMode: "full-access",
         interactionMode: "default",
-        branch: null,
-        worktreePath: process.cwd(),
+        completionWake: "settled_only",
       });
-      yield* orchestrator.dispatch({
-        type: "message.dispatch",
-        createdBy: "user",
-        creationSource: "web",
-        commandId: CommandId.make(`${threadId}:first`),
-        threadId,
-        messageId: MessageId.make(`${threadId}:first`),
-        text: "Coordinate the release.",
-        attachments: [],
-        dispatchMode: { type: "start_immediately" },
-      });
-      const parentRun = (yield* orchestrator.getThreadProjection(threadId)).runs[0]!;
-      const delegate = (task: string) =>
-        orchestrator.dispatch({
-          type: "delegated_task.request",
-          createdBy: "agent",
-          creationSource: "mcp",
-          commandId: CommandId.make(`${threadId}:${task}`),
-          parentThreadId: threadId,
-          parentRunId: parentRun.id,
-          parentNodeId: parentRun.rootNodeId!,
-          task,
-          modelSelection,
-          runtimeMode: "full-access",
-          interactionMode: "default",
-          completionWake: "settled_only",
-        });
+    return { orchestrator, settings, parentRun, delegate };
+  });
+
+  it.effect("caps concurrent Captain delegations and releases the cap on demotion", () =>
+    Effect.gen(function* () {
+      const threadId = ThreadId.make("runtime-captain-limit");
+      const { orchestrator, settings, delegate } = yield* startCaptain(threadId);
       const tasks = ["review", "verify"] as const;
       const results = yield* Effect.forEach(tasks, (task) => Effect.exit(delegate(task)), {
         concurrency: "unbounded",
@@ -2214,10 +2220,43 @@ it.layer(layerTest)("OrchestrationV2LayerLive", (it) => {
       assert.lengthOf(results.filter(Exit.isSuccess), 1);
       assert.lengthOf((yield* orchestrator.getThreadProjection(threadId)).subagents, 1);
 
+      assert.isTrue(Exit.isFailure(yield* Effect.exit(delegate("excess", true))));
       yield* settings.updateSettings({ removeCaptain: threadId });
+      assert.isTrue(Exit.isFailure(yield* Effect.exit(delegate("demoted", true))));
       yield* delegate(tasks[results.findIndex(Exit.isFailure)]!);
       assert.lengthOf((yield* orchestrator.getThreadProjection(threadId)).subagents, 2);
     }),
+  );
+
+  it.effect(
+    "lets a user assign work to a finished Captain without reopening agent delegation",
+    () =>
+      Effect.gen(function* () {
+        const threadId = ThreadId.make("runtime-captain-idle");
+        const { orchestrator, parentRun, delegate } = yield* startCaptain(threadId);
+        const eventSink = yield* EventSink.EventSinkV2;
+        const now = yield* DateTime.now;
+        yield* eventSink.write({
+          commandId: CommandId.make(`${threadId}:complete`),
+          events: [
+            {
+              id: EventId.make(`${threadId}:completed-event`),
+              type: "run.updated",
+              threadId,
+              runId: parentRun.id,
+              occurredAt: now,
+              payload: { ...parentRun, status: "completed", startedAt: now, completedAt: now },
+            },
+          ],
+        });
+        assert.isTrue(Exit.isFailure(yield* Effect.exit(delegate("agent"))));
+        yield* delegate("user", true);
+        yield* delegate("user", true);
+        const projection = yield* orchestrator.getThreadProjection(threadId);
+        assert.lengthOf(projection.subagents, 1);
+        assert.equal(projection.subagents[0]?.createdBy, "user");
+        assert.equal(projection.runs[0]?.status, "completed");
+      }),
   );
 
   // regression: one coordinator's busy lock held up every other coordinator's question wake

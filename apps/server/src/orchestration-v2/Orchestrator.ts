@@ -11406,7 +11406,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       );
       if (
         parentRun === undefined ||
-        !(isActiveRun(parentRun) || (yield* backgroundSubagentOutlivesRun(parentRun)))
+        !(
+          isActiveRun(parentRun) ||
+          (command.captainAssignment && parentRun.status === "completed") ||
+          (yield* backgroundSubagentOutlivesRun(parentRun))
+        )
       ) {
         return yield* new OrchestratorDispatchError({
           commandId: command.commandId,
@@ -11427,6 +11431,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       if (
         parentNode === undefined ||
         parentNode.runId !== parentRun.id ||
+        (command.captainAssignment && parentNode.id !== parentRun.rootNodeId) ||
         parentRun.rootNodeId === null
       ) {
         return yield* new OrchestratorDispatchError({
@@ -19199,7 +19204,37 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     if (command.type === "delegated_task.request") {
       const settings = yield* serverSettings.getSettings.pipe(mapDispatchError(command));
       const captain = activeCaptain(settings, command.parentThreadId);
+      if (command.captainAssignment && (!captain || command.createdBy !== "user")) {
+        return yield* new OrchestratorDispatchError({
+          commandId: command.commandId,
+          commandType: command.type,
+          cause: "Manual assignments require an enabled Captain.",
+        });
+      }
       if (captain !== undefined) {
+        if (command.captainAssignment) {
+          const shell = yield* projectionStore
+            .getThreadShell(command.parentThreadId)
+            .pipe(mapDispatchError(command));
+          if (
+            !shell ||
+            shell.archivedAt !== null ||
+            shell.deletedAt !== null ||
+            (shell.activeRunId ?? shell.latestRunId) !== command.parentRunId ||
+            !modelSelectionsEqual(shell.modelSelection, command.modelSelection) ||
+            shell.runtimeMode !== command.runtimeMode ||
+            shell.interactionMode !== command.interactionMode ||
+            (command.workspaceStrategy !== undefined &&
+              command.workspaceStrategy.type !== "worktree")
+          ) {
+            return yield* new OrchestratorDispatchError({
+              commandId: command.commandId,
+              commandType: command.type,
+              cause:
+                "The Captain changed. Review the current turn and settings before assigning work.",
+            });
+          }
+        }
         const isolation = command.workspaceStrategy === undefined ? "shared" : "worktree";
         if (isolation !== captain.isolation) {
           return yield* new OrchestratorDispatchError({
