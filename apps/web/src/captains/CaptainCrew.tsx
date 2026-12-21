@@ -459,14 +459,18 @@ export function CaptainCrew({
   const rows = buildCrewRows(environmentId, crew, subagents);
   if (rows.length === 0) return null;
   const query = search.trim().toLocaleLowerCase();
-  const matches = rows.filter(
-    (row) =>
-      (filter === "all" || row.group === filter) &&
-      (!query ||
-        [row.title, row.remote?.label, row.shell?.branch, row.model].some((field) =>
-          field?.toLocaleLowerCase().includes(query),
-        )),
-  );
+  const found = query
+    ? rows.filter((row) =>
+        [
+          row.title,
+          row.remote?.label,
+          row.shell?.branch,
+          row.model,
+          row.agent?.prompt?.slice(0, 1024),
+        ].some((field) => field?.toLocaleLowerCase().includes(query)),
+      )
+    : rows;
+  const matches = filter === "all" ? found : found.filter((row) => row.group === filter);
   const lastPage = Math.max(0, Math.ceil(matches.length / PAGE_SIZE) - 1);
   const visiblePage = Math.min(page, lastPage);
   const start = visiblePage * PAGE_SIZE;
@@ -504,7 +508,9 @@ export function CaptainCrew({
         <h3 id={headingId} className="flex items-baseline gap-2 font-semibold tracking-tight">
           <T>Crew</T>
           <span className="text-sm font-normal tabular-nums text-muted-foreground">
-            {rows.length.toLocaleString()}
+            {matches.length === rows.length
+              ? rows.length.toLocaleString()
+              : `${matches.length.toLocaleString()} / ${rows.length.toLocaleString()}`}
           </span>
         </h3>
         {targets.length > 1 && (
@@ -518,7 +524,7 @@ export function CaptainCrew({
             <T>Stop workers</T> ({targets.length})
           </Button>
         )}
-        {(rows.length > PAGE_SIZE || search || filter !== "all") && (
+        {(rows.length > 1 || search || filter !== "all") && (
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             <div className="w-36 min-w-0 max-w-full">
               <Input
@@ -549,6 +555,12 @@ export function CaptainCrew({
                 {crewFilters.map((key) => (
                   <SelectItem key={key} value={key}>
                     {filters[key]}
+                    <span className="ms-auto text-xs tabular-nums text-muted-foreground">
+                      {(key === "all"
+                        ? found.length
+                        : found.filter((row) => row.group === key).length
+                      ).toLocaleString()}
+                    </span>
                   </SelectItem>
                 ))}
               </SelectPopup>
