@@ -424,15 +424,17 @@ function CaptainScheduleEditor({
   const [saving, setSaving] = useState(false);
   const submitting = useRef(false);
   const [error, setError] = useState<string | null>(null);
+  const timeChanged =
+    time !== initialTime || WEEKDAYS.some((day) => days.has(day) !== initialDays.includes(day));
+  const dirty = title !== initialTitle || prompt !== initialPrompt || timeChanged;
   const canSave =
+    (!target.task || dirty) &&
     unavailable === undefined &&
     !!title.trim() &&
     !!prompt.trim() &&
     /^([01]\d|2[0-3]):[0-5]\d$/.test(time) &&
     days.size > 0;
 
-  const timeChanged =
-    time !== initialTime || WEEKDAYS.some((day) => days.has(day) !== initialDays.includes(day));
   async function save() {
     if (!canSave || submitting.current) return;
     submitting.current = true;
@@ -464,7 +466,7 @@ function CaptainScheduleEditor({
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   function requestClose() {
     if (submitting.current || confirmDiscard) return;
-    if (title !== initialTitle || prompt !== initialPrompt || timeChanged) setConfirmDiscard(true);
+    if (dirty) setConfirmDiscard(true);
     else onClose();
   }
 
