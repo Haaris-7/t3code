@@ -81,8 +81,9 @@ export function CaptainComposer({
   const instructionStart = quotes.at(-1)?.end ?? 0;
   const instruction = text.slice(instructionStart);
   const prefix = delegationPrompt(gt);
-  const delegating = instruction.startsWith(prefix);
-  const hasGoal = !!instruction.trim() && instruction.trim() !== prefix.trim();
+  const emptyDelegation = instruction.trim() === prefix.trim();
+  const delegating = emptyDelegation || instruction.startsWith(prefix);
+  const hasGoal = !!instruction.trim() && !emptyDelegation;
   const invalid = text.length > 0 ? getComposerPromptLengthValidationMessage(text, m) : null;
   const canSend = !needsThread && !blocked && !invalid && !busy && hasGoal;
   const canSteer = canSend && !stopping && captainCanSteerText(text);
@@ -265,7 +266,11 @@ export function CaptainComposer({
               aria-pressed={delegating}
               disabled={busy}
               onClick={() => {
-                const goal = delegating ? instruction.slice(prefix.length) : prefix + instruction;
+                const goal = emptyDelegation
+                  ? ""
+                  : delegating
+                    ? instruction.slice(prefix.length)
+                    : prefix + instruction;
                 suggest(text.slice(0, instructionStart) + goal);
               }}
             >
