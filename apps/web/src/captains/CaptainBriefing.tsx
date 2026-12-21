@@ -34,7 +34,9 @@ function excerpt(text: string) {
   const breakAt = start.lastIndexOf("\n\n");
   if (breakAt >= 100) return start.slice(0, breakAt);
   const sentence = start.lastIndexOf(". ");
-  return sentence >= 100 ? start.slice(0, sentence + 1) : start.replace(/\s+\S*$/, "") + "…";
+  if (sentence >= 100) return start.slice(0, sentence + 1);
+  const space = start.search(/\s+\S*$/);
+  return space >= 100 ? start.slice(0, space) + "…" : truncate(text, 520);
 }
 
 export function CaptainBriefing({
@@ -67,6 +69,7 @@ export function CaptainBriefing({
   const current = index < 0 ? lastIndex : index;
   const update = updates[current] ?? fallback;
   if (!update) return null;
+  const preview = excerpt(update.text);
   const full = expanded === update.id;
   const reply = update.role === "assistant";
   const timestamp = DateTime.formatIso(update.updatedAt);
@@ -125,13 +128,13 @@ export function CaptainBriefing({
       </div>
       <div key={update.id} className="max-h-96 overflow-auto text-sm leading-relaxed wrap-anywhere">
         <ChatMarkdown
-          text={full ? update.text : excerpt(update.text)}
+          text={full ? update.text : preview}
           cwd={cwd}
           threadRef={threadRef}
           parseRawHtml={false}
         />
       </div>
-      {update.text.length > 520 && (
+      {preview !== update.text && (
         <div className="mt-1">
           <Button
             size="compact"
