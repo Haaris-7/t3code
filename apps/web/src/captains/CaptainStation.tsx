@@ -23,8 +23,8 @@ import {
   SlidersHorizontalIcon,
   UsersIcon,
 } from "lucide-react";
-import { useId, useState } from "react";
-import { useComposerDraftStore } from "../composerDraftStore";
+import { useId, useRef, useState } from "react";
+import { useComposerDraftStore, type ComposerThreadDraftState } from "../composerDraftStore";
 import { readCaptainQuotes } from "./captainQuotes";
 import {
   captainCanSteerText,
@@ -177,6 +177,11 @@ export function CaptainStation({
   useOpenThreadFamily(ref, true);
   const projection = useThreadProjection(ref)?.projection;
   const [memoryAddition, setMemoryAddition] = useState<string | null>(null);
+  const composer = useRef<HTMLTextAreaElement>(null);
+  function canReuseText(draft: ComposerThreadDraftState | null) {
+    return !!captain && !draft?.prompt && (!draft || !captainDraftNeedsThread(draft, captain));
+  }
+  const canReuse = useComposerDraftStore((store) => canReuseText(store.getComposerDraft(ref)));
   const plan = projection?.plans.findLast((item) => item.kind === "todo_list");
   const needs = captain ? [captain, ...crew].filter(needsInput) : [];
   async function run(action: () => Promise<void>) {
@@ -197,6 +202,19 @@ export function CaptainStation({
       return false;
     }
   }
+  function reuseText(text: string) {
+    const input = composer.current;
+    const store = useComposerDraftStore.getState();
+    if (
+      !input?.isConnected ||
+      !canReuseText(store.getComposerDraft(ref)) ||
+      captainDraftHasPendingContext(ref)
+    )
+      return;
+    store.setPrompt(ref, text);
+    input.focus();
+  }
+
   function disableRole() {
     void run(async () => {
       if (
@@ -357,6 +375,7 @@ export function CaptainStation({
                   <CaptainBriefing
                     messages={projection?.messages ?? []}
                     fallback={captain.latestVisibleMessage}
+                    onReuse={profile.enabled && canOperate && !busy && canReuse ? reuseText : null}
                     threadRef={ref}
                     name={name}
                     cwd={captain.worktreePath ?? project?.workspaceRoot}
@@ -372,7 +391,10 @@ export function CaptainStation({
                 )}
                 {profile.enabled && canOperate && (
                   <CaptainComposer
-                    onReady={onComposerReady}
+                    onReady={(input) => {
+                      composer.current = input;
+                      onComposerReady(input);
+                    }}
                     threadRef={ref}
                     name={name}
                     peers={recipients}

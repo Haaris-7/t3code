@@ -42,11 +42,13 @@ function excerpt(text: string) {
 export function CaptainBriefing({
   messages,
   fallback,
+  onReuse,
   threadRef,
   name,
   cwd,
 }: {
   messages: readonly OrchestrationV2ConversationMessage[];
+  onReuse: ((text: string) => void) | null;
   fallback: OrchestrationV2ThreadShell["latestVisibleMessage"];
   threadRef: ScopedThreadRef;
   name: string;
@@ -134,6 +136,13 @@ export function CaptainBriefing({
           parseRawHtml={false}
         />
       </div>
+      {!reply && updates[current] && onReuse && (
+        <div className="mt-2">
+          <Button size="compact" variant="outline" onClick={() => onReuse(update.text)}>
+            <T>Use text as draft</T>
+          </Button>
+        </div>
+      )}
       {preview !== update.text && (
         <div className="mt-1">
           <Button
