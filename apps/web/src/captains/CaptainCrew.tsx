@@ -10,7 +10,7 @@ import { Link } from "@tanstack/react-router";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 import { T, useGT, useMessages } from "gt-react";
-import { ArrowUpRightIcon, ChevronDownIcon, UsersIcon } from "lucide-react";
+import { ArrowUpRightIcon, ChevronDownIcon } from "lucide-react";
 import { useId, useState } from "react";
 import ChatMarkdown from "../components/ChatMarkdown";
 import { RelativeTime } from "../components/RelativeTime";
@@ -412,6 +412,7 @@ export function CaptainCrew({
   const [page, setPage] = useState(0);
   const [expandedKey, setExpandedKey] = useState<string | null>(null);
   const rows = buildCrewRows(environmentId, crew, subagents);
+  if (rows.length === 0) return null;
   const query = search.trim().toLocaleLowerCase();
   const matches = rows.filter(
     (row) =>
@@ -478,12 +479,7 @@ export function CaptainCrew({
           </div>
         )}
       </div>
-      {rows.length === 0 ? (
-        <p className="flex items-center gap-2 py-4 text-sm text-muted-foreground">
-          <UsersIcon aria-hidden className="size-4 shrink-0" />
-          <T>Delegated threads will appear here.</T>
-        </p>
-      ) : shown.length === 0 ? (
+      {shown.length === 0 ? (
         <div className="flex flex-wrap items-center justify-between gap-x-2 py-3">
           <p className="text-sm text-muted-foreground" role="status">
             <T>No workers match your filters.</T>
