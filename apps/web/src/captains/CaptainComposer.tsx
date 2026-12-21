@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { useRef, useState } from "react";
 import { getComposerPromptLengthValidationMessage } from "../components/chat/composerSubmission";
+import { readCaptainQuotes } from "./captainQuotes";
 import { CaptainAvatar } from "./CaptainAvatar";
 import { Button } from "../components/ui/button";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../components/ui/menu";
@@ -73,19 +74,9 @@ export function CaptainComposer({
   const blocked = captainSendBlockReason(thread, policy, m);
   const stopping = stopRunId !== null && stoppedRunId === stopRunId;
   const text = draft.prompt;
-  const from = text.split("\n", 1)[0] ?? "";
-  const split = text.indexOf("\n\n");
-  const sender =
-    !plainText &&
-    split > from.length &&
-    text
-      .slice(from.length + 1, split)
-      .split("\n")
-      .every((line) => line.startsWith("> "))
-      ? peers.find((peer) => gt`From ${{ name: peer.name }}` === from)
-      : undefined;
-  const quote = sender ? text.slice(0, split + 2) : "";
-  const instruction = text.slice(quote.length);
+  const quotes = plainText ? [] : readCaptainQuotes(text, peers, gt);
+  const instructionStart = quotes.at(-1)?.end ?? 0;
+  const instruction = text.slice(instructionStart);
   const invalid = text.length > 0 ? getComposerPromptLengthValidationMessage(text, m) : null;
   const canSend = !needsThread && !blocked && !invalid && !busy && !!instruction.trim();
   const canSteer = canSend && !stopping && captainCanSteerText(text);
@@ -156,8 +147,11 @@ export function CaptainComposer({
   }
   return (
     <div className="rounded-2xl border border-input bg-card shadow-xs transition-[border-color,box-shadow] focus-within:border-ring/70 focus-within:ring-inset focus-within:ring-2 focus-within:ring-ring/15">
-      {sender && (
-        <div className="mx-2 mt-2 flex items-start gap-2 rounded-xl bg-muted/70 px-3 py-2.5">
+      {quotes.map(({ sender, from, quote, start, end }) => (
+        <div
+          key={start}
+          className="mx-2 mt-2 flex items-start gap-2 rounded-xl bg-muted/70 px-3 py-2.5"
+        >
           <CaptainAvatar avatar={sender.avatar} size={28} />
           <details className="group min-w-0 flex-1">
             <summary className="cursor-pointer list-none rounded-sm focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
@@ -192,24 +186,27 @@ export function CaptainComposer({
             size="icon-xs"
             variant="ghost-muted"
             aria-label={gt`Remove quote`}
+            aria-description={from}
             disabled={busy}
             onClick={() => {
-              setPrompt(threadRef, instruction);
+              setPrompt(threadRef, text.slice(0, start) + text.slice(end));
               composer.current?.focus();
             }}
           >
             <XIcon />
           </Button>
         </div>
-      )}
+      ))}
       <textarea
         ref={composer}
         rows={2}
         value={instruction}
         readOnly={busy}
-        onChange={(event) => setPrompt(threadRef, quote + event.target.value)}
+        onChange={(event) =>
+          setPrompt(threadRef, text.slice(0, instructionStart) + event.target.value)
+        }
         aria-label={ask}
-        placeholder={sender ? gt`What should ${{ name }} do next?` : ask + "…"}
+        placeholder={quotes.length > 0 ? gt`What should ${{ name }} do next?` : ask + "…"}
         className="block max-h-64 min-h-18 w-full resize-none [field-sizing:content] rounded-t-2xl bg-transparent px-4 pt-3 text-base leading-relaxed outline-none placeholder:text-muted-foreground sm:text-sm"
         onKeyDown={(event) => {
           if (

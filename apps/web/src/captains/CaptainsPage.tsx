@@ -62,6 +62,7 @@ import { useEnvironmentScope } from "../state/session";
 import { CaptainAvatar, avatarIds } from "./CaptainAvatar";
 import { CaptainEditor } from "./CaptainEditor";
 import { CaptainStation } from "./CaptainStation";
+import { readCaptainQuotes } from "./captainQuotes";
 import { CaptainSky } from "./CaptainSky";
 import { useCaptainProfiles } from "./useCaptainActions";
 
@@ -273,7 +274,9 @@ function Roster({ environmentId, online }: { environmentId: EnvironmentId; onlin
                 const from = gt`From ${{ name: selected.name }}`;
                 const quotation = `${from}\n> ${text.replaceAll("\n", "\n> ")}\n\n`;
                 const prompt = readComposerDraftPrompt(target) ?? "";
-                if (!prompt.startsWith(quotation)) {
+                if (
+                  !readCaptainQuotes(prompt, profiles, gt).some(({ quote }) => quote === quotation)
+                ) {
                   useComposerDraftStore.getState().setPrompt(target, quotation + prompt);
                 }
                 select(id);
