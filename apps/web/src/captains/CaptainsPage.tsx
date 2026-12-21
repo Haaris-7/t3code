@@ -20,6 +20,7 @@ import {
   MessageSquarePlusIcon,
   ChevronsUpDownIcon,
   ChevronRightIcon,
+  CircleAlertIcon,
   FolderPlusIcon,
   OrbitIcon,
   PencilLineIcon,
@@ -588,16 +589,19 @@ function CaptainTab({
     >
       <span className="relative flex motion-safe:transition-transform motion-safe:group-hover:-translate-y-0.5">
         <CaptainAvatar avatar={profile.avatar} size={28} />
-        {status && (
+        {status === "attention" ? (
+          <CircleAlertIcon
+            role="img"
+            aria-label={gt`Needs you`}
+            className="absolute -right-1 -bottom-1 size-3.5 rounded-full bg-background text-warning-foreground"
+          />
+        ) : status === "active" ? (
           <span
             role="img"
-            aria-label={status === "attention" ? gt`Needs you` : gt`Working`}
-            className={cn(
-              "absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full border-2 border-background",
-              status === "attention" ? "bg-warning" : "bg-success",
-            )}
+            aria-label={gt`Working`}
+            className="absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full border-2 border-background bg-success"
           />
-        )}
+        ) : null}
       </span>
       <span className={cn("max-w-32 truncate @max-md:max-w-20", !selected && "@max-md:sr-only")}>
         {profile.name}
