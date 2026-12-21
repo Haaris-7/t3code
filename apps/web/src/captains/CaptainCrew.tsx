@@ -2,6 +2,8 @@ import { subagentCardPreview } from "@t3tools/client-runtime/state/subagent-disp
 import { turnItemDetailRevision } from "@t3tools/client-runtime/work-log/item-detail";
 import type {
   EnvironmentId,
+  ThreadId,
+  RunId,
   OrchestrationV2Subagent,
   OrchestrationV2ThreadProjection,
   OrchestrationV2ThreadShell,
@@ -10,7 +12,7 @@ import { Link } from "@tanstack/react-router";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 import { T, useGT, useMessages } from "gt-react";
-import { ArrowUpRightIcon, ChevronDownIcon } from "lucide-react";
+import { ArrowUpRightIcon, ChevronDownIcon, SquareIcon } from "lucide-react";
 import { useId, useState } from "react";
 import ChatMarkdown from "../components/ChatMarkdown";
 import { RelativeTime } from "../components/RelativeTime";
@@ -26,6 +28,9 @@ import {
   SelectValue,
 } from "../components/ui/select";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../components/ui/tooltip";
+import { requestConfirmDialog } from "../confirmDialog";
+import { toastManager } from "../components/ui/toast";
+import { useCaptainActions } from "./useCaptainActions";
 import { CaptainReportActions } from "./CaptainReportActions";
 import { useClientSettings } from "../hooks/useSettings";
 import { cn } from "../lib/utils";
@@ -296,12 +301,36 @@ function CrewReport({ row }: { row: CrewRow }) {
   );
 }
 
+interface WorkerTurn {
+  title: string;
+  threadId: ThreadId;
+  runId: RunId;
+}
+
+function workerTurn(row: CrewRow): WorkerTurn | null {
+  if (
+    !row.shell?.activeRunId ||
+    row.shell.latestRunStopRequested ||
+    row.remote ||
+    row.agent?.origin !== "app_owned" ||
+    row.agent.childThreadId !== row.shell.id ||
+    row.shell.lineage.parentThreadId !== row.agent.threadId ||
+    (row.agent.status !== "running" && row.agent.status !== "waiting")
+  )
+    return null;
+  return { title: row.shell.title, threadId: row.shell.id, runId: row.shell.activeRunId };
+}
+
 function CrewMember({
   row,
+  onStop,
+  stopping,
   open,
   onOpenChange,
 }: {
   row: CrewRow;
+  onStop: (() => void) | undefined;
+  stopping: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
@@ -388,6 +417,18 @@ function CrewMember({
               </span>
             </span>
           </CollapsibleTrigger>
+          {onStop && (
+            <Button
+              size="icon-sm"
+              variant="ghost-destructive"
+              aria-label={gt`Stop turn`}
+              aria-describedby={titleId}
+              disabled={stopping}
+              onClick={onStop}
+            >
+              <SquareIcon />
+            </Button>
+          )}
           <CrewThreadLink row={row} title={title} />
         </div>
         <CollapsiblePanel animate={false}>{open && <CrewReport row={row} />}</CollapsiblePanel>
@@ -398,15 +439,19 @@ function CrewMember({
 
 export function CaptainCrew({
   environmentId,
+  canOperate,
   crew,
   subagents,
 }: {
   environmentId: EnvironmentId;
+  canOperate: boolean;
   crew: readonly OrchestrationV2ThreadShell[];
   subagents: readonly OrchestrationV2Subagent[];
 }) {
   const gt = useGT();
   const headingId = useId();
+  const [stopping, setStopping] = useState(false);
+  const actions = useCaptainActions();
   const [filter, setFilter] = useState<CrewFilter>("all");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(0);
@@ -426,6 +471,27 @@ export function CaptainCrew({
   const visiblePage = Math.min(page, lastPage);
   const start = visiblePage * PAGE_SIZE;
   const shown = matches.slice(start, start + PAGE_SIZE);
+  const targets = canOperate ? matches.map(workerTurn).filter((turn) => turn !== null) : [];
+  async function stop(turns: WorkerTurn[]) {
+    if (!canOperate || stopping || !turns.length) return;
+    const message = gt`Stop these worker turns? Queued messages can still run.`;
+    const names = turns.map((turn) => turn.title).join("\n");
+    if (!(await requestConfirmDialog(message + "\n\n" + names, { variant: "destructive" }))) return;
+    setStopping(true);
+    const results = await Promise.allSettled(
+      turns.map(({ threadId, runId }) => actions.stopWorker(environmentId, threadId, runId)),
+    );
+    const failures = results.flatMap((result, index) =>
+      result.status === "rejected" ? [turns[index]?.title] : [],
+    );
+    if (failures.length)
+      toastManager.add({
+        type: "error",
+        title: gt`Could not confirm the turn stopped. Check the thread for its current status.`,
+        description: failures.join(", "),
+      });
+    setStopping(false);
+  }
   const filters = {
     all: gt`All workers`,
     active: gt`Active`,
@@ -441,6 +507,17 @@ export function CaptainCrew({
             {rows.length.toLocaleString()}
           </span>
         </h3>
+        {targets.length > 1 && (
+          <Button
+            size="compact"
+            variant="ghost-destructive"
+            disabled={stopping}
+            onClick={() => void stop(targets)}
+          >
+            <SquareIcon />
+            <T>Stop workers</T> ({targets.length})
+          </Button>
+        )}
         {(rows.length > PAGE_SIZE || search || filter !== "all") && (
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             <div className="w-36 min-w-0 max-w-full">
@@ -498,14 +575,19 @@ export function CaptainCrew({
         </div>
       ) : (
         <ul className="divide-y divide-border/70">
-          {shown.map((row) => (
-            <CrewMember
-              key={row.key}
-              row={row}
-              open={expandedKey === row.key}
-              onOpenChange={(open) => setExpandedKey(open ? row.key : null)}
-            />
-          ))}
+          {shown.map((row) => {
+            const turn = canOperate ? workerTurn(row) : null;
+            return (
+              <CrewMember
+                onStop={turn ? () => void stop([turn]) : undefined}
+                stopping={stopping}
+                key={row.key}
+                row={row}
+                open={expandedKey === row.key}
+                onOpenChange={(open) => setExpandedKey(open ? row.key : null)}
+              />
+            );
+          })}
         </ul>
       )}
       {lastPage > 0 && (

@@ -22942,6 +22942,8 @@
   "c6b000d1becca9d3": "Fler uppdrag än lediga platser.",
   "ddec9aaab2758ec8": "Ett uppdrag per rad",
   "fbe1fc7ccfaff3b9": ["Lediga platser: ", ["available"], " av ", ["limit"]],
+  "1ddaaecd8f21c266": "Stoppa dessa agenters turer? Köade meddelanden kan fortfarande köras.",
+  "95a7746f642517d8": "Stoppa agenter",
   "fd5a21808a1d174f": "Schemalagt meddelande",
   "8cebd63fc4c967d5": "Bara det misslyckade steget körs igen; det som blev klart före det behålls.",
   "bc1e0a2a0f1e9552": "Behöver dig",

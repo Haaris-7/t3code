@@ -23212,6 +23212,8 @@
   "c6b000d1becca9d3": "Il y a plus de missions que de places disponibles.",
   "ddec9aaab2758ec8": "Une mission par ligne",
   "fbe1fc7ccfaff3b9": ["Places disponibles : ", ["available"], " sur ", ["limit"]],
+  "1ddaaecd8f21c266": "Arrêter ces tours des agents ? Les messages en attente peuvent toujours être traités.",
+  "95a7746f642517d8": "Arrêter les agents",
   "fd5a21808a1d174f": "Message planifié",
   "8cebd63fc4c967d5": "Seule l’étape en échec est relancée ; ce qui s’est terminé avant est conservé.",
   "bc1e0a2a0f1e9552": "Vous attendent",

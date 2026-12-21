@@ -344,6 +344,20 @@ export function useCaptainActions() {
     }
   }
 
+  async function interrupt(environmentId: EnvironmentId, threadId: ThreadId, runId: RunId) {
+    const result = await dispatchTurn({
+      environmentId,
+      input: { type: "run.interrupt", commandId: CommandId.make(randomUUID()), threadId, runId },
+    });
+    if (result._tag === "Failure") {
+      throw new Error(
+        isAtomCommandOutcomeUnknown(result)
+          ? m(msg("Could not confirm the turn stopped. Check the thread for its current status."))
+          : atomCommandFailureMessage(result, m),
+      );
+    }
+  }
+
   return {
     async create(
       environmentId: EnvironmentId,
@@ -491,17 +505,14 @@ export function useCaptainActions() {
       ) {
         throw new Error(m(msg("This turn is no longer available to stop.")));
       }
-      const result = await dispatchTurn({
-        environmentId,
-        input: { type: "run.interrupt", commandId: CommandId.make(randomUUID()), threadId, runId },
-      });
-      if (result._tag === "Failure") {
-        throw new Error(
-          isAtomCommandOutcomeUnknown(result)
-            ? m(msg("Could not confirm the turn stopped. Check the thread for its current status."))
-            : atomCommandFailureMessage(result, m),
-        );
+      return interrupt(environmentId, threadId, runId);
+    },
+    async stopWorker(environmentId: EnvironmentId, threadId: ThreadId, runId: RunId) {
+      const current = readThreadShell(scopeThreadRef(environmentId, threadId))?.source;
+      if (current?.activeRunId !== runId || current.lineage.relationshipToParent !== "subagent") {
+        throw new Error(m(msg("This turn is no longer available to stop.")));
       }
+      return interrupt(environmentId, threadId, runId);
     },
   };
 }

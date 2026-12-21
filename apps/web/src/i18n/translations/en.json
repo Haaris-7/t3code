@@ -22831,6 +22831,8 @@
   "c6b000d1becca9d3": "Too many assignments for the available slots.",
   "ddec9aaab2758ec8": "One assignment per line",
   "fbe1fc7ccfaff3b9": ["Worker slots available: ", ["available"], " of ", ["limit"]],
+  "1ddaaecd8f21c266": "Stop these worker turns? Queued messages can still run.",
+  "95a7746f642517d8": "Stop workers",
   "fd5a21808a1d174f": "Scheduled message",
   "8cebd63fc4c967d5": "Only the failed step runs again; what finished before it is kept.",
   "bc1e0a2a0f1e9552": "Needs you",

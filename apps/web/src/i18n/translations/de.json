@@ -23173,6 +23173,8 @@
   "c6b000d1becca9d3": "Mehr Aufträge als freie Plätze.",
   "ddec9aaab2758ec8": "Ein Auftrag pro Zeile",
   "fbe1fc7ccfaff3b9": ["Freie Plätze: ", ["available"], " von ", ["limit"]],
+  "1ddaaecd8f21c266": "Diese Agentendurchgänge stoppen? Nachrichten in der Warteschlange können weiterhin ausgeführt werden.",
+  "95a7746f642517d8": "Agenten stoppen",
   "fd5a21808a1d174f": "Geplante Nachricht",
   "8cebd63fc4c967d5": "Nur der fehlgeschlagene Schritt läuft erneut; zuvor Abgeschlossenes bleibt erhalten.",
   "bc1e0a2a0f1e9552": "Braucht dich",

@@ -23094,6 +23094,8 @@
   "c6b000d1becca9d3": "Hay más tareas que plazas disponibles.",
   "ddec9aaab2758ec8": "Una tarea por línea",
   "fbe1fc7ccfaff3b9": ["Plazas disponibles: ", ["available"], " de ", ["limit"]],
+  "1ddaaecd8f21c266": "¿Detener estos turnos de los agentes? Los mensajes en cola aún pueden ejecutarse.",
+  "95a7746f642517d8": "Detener agentes",
   "fd5a21808a1d174f": "Mensaje programado",
   "8cebd63fc4c967d5": "Solo se vuelve a ejecutar el paso que falló; lo que terminó antes se conserva.",
   "bc1e0a2a0f1e9552": "Te necesitan",

@@ -23117,6 +23117,8 @@
   "c6b000d1becca9d3": "Há mais tarefas do que vagas disponíveis.",
   "ddec9aaab2758ec8": "Uma tarefa por linha",
   "fbe1fc7ccfaff3b9": ["Vagas disponíveis: ", ["available"], " de ", ["limit"]],
+  "1ddaaecd8f21c266": "Parar estes turnos dos agentes? Mensagens na fila ainda podem ser executadas.",
+  "95a7746f642517d8": "Parar agentes",
   "fd5a21808a1d174f": "Mensagem agendada",
   "8cebd63fc4c967d5": "Só a etapa que falhou é executada de novo; o que terminou antes dela é mantido.",
   "bc1e0a2a0f1e9552": "Precisam de você",

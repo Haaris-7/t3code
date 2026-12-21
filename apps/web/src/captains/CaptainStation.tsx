@@ -491,6 +491,7 @@ export function CaptainStation({
             </details>
           )}
           <CaptainCrew
+            canOperate={canOperate}
             environmentId={environmentId}
             crew={crew}
             subagents={projection?.subagents ?? []}

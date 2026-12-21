@@ -24771,6 +24771,8 @@
   "c6b000d1becca9d3": "Więcej zadań niż dostępnych miejsc.",
   "ddec9aaab2758ec8": "Jedno zadanie na wiersz",
   "fbe1fc7ccfaff3b9": ["Wolne miejsca: ", ["available"], " z ", ["limit"]],
+  "1ddaaecd8f21c266": "Zatrzymać te tury agentów? Wiadomości w kolejce mogą nadal zostać wykonane.",
+  "95a7746f642517d8": "Zatrzymaj agentów",
   "fd5a21808a1d174f": "Zaplanowana wiadomość",
   "8cebd63fc4c967d5": "Uruchamia się ponownie tylko nieudany krok; to, co zostało zakończone przed nim, jest zachowywane.",
   "bc1e0a2a0f1e9552": "Potrzebuje Ciebie",
