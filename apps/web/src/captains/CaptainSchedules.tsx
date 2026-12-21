@@ -47,6 +47,7 @@ import { useEnvironmentQuery } from "../state/query";
 import { serverEnvironment } from "../state/server";
 import { textDirection } from "../textDirection";
 import { formatDateTimeTimestamp } from "../timestampFormat";
+import { CaptainEditorConfirmation } from "./CaptainEditorConfirmation";
 import {
   useCaptainScheduleActions,
   type CaptainCheckInSchedule,
@@ -398,11 +399,12 @@ function CaptainScheduleEditor({
   const promptId = useId();
   const timeId = useId();
   const zoneId = useId();
-  const [title, setTitle] = useState(target.task?.title ?? gt`Crew check-in`);
-  const [prompt, setPrompt] = useState(
+  const initialTitle = target.task?.title ?? gt`Crew check-in`;
+  const [title, setTitle] = useState(initialTitle);
+  const initialPrompt =
     target.task?.prompt ??
-      gt`Check the crew's progress and summarize what changed, what needs my attention and what comes next.`,
-  );
+    gt`Check the crew's progress and summarize what changed, what needs my attention and what comes next.`;
+  const [prompt, setPrompt] = useState(initialPrompt);
   const initialTime = target.schedule?.timeOfDay.padStart(5, "0") ?? "09:00";
   const initialDays = target.schedule
     ? target.schedule.weekdays?.length
@@ -421,13 +423,13 @@ function CaptainScheduleEditor({
     /^([01]\d|2[0-3]):[0-5]\d$/.test(time) &&
     days.size > 0;
 
+  const timeChanged =
+    time !== initialTime || WEEKDAYS.some((day) => days.has(day) !== initialDays.includes(day));
   async function save() {
     if (!canSave || submitting.current) return;
     submitting.current = true;
     setSaving(true);
     setError(null);
-    const timeChanged =
-      time !== initialTime || WEEKDAYS.some((day) => days.has(day) !== initialDays.includes(day));
     try {
       await onSave({
         ...(title !== target.task?.title ? { title } : {}),
@@ -451,12 +453,22 @@ function CaptainScheduleEditor({
     setSaving(false);
   }
 
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  function requestClose() {
+    if (submitting.current || confirmDiscard) return;
+    if (title !== initialTitle || prompt !== initialPrompt || timeChanged) setConfirmDiscard(true);
+    else onClose();
+  }
+
   return (
     <Dialog
       open
       disablePointerDismissal
-      onOpenChange={(open) => {
-        if (!open && !submitting.current) onClose();
+      onOpenChange={(open, details) => {
+        if (!open) {
+          details.cancel();
+          requestClose();
+        }
       }}
     >
       <DialogPopup showCloseButton={!saving}>
@@ -567,7 +579,7 @@ function CaptainScheduleEditor({
           </form>
         </DialogPanel>
         <DialogFooter>
-          <Button variant="outline" disabled={saving} onClick={onClose}>
+          <Button variant="outline" disabled={saving} onClick={requestClose}>
             <T>Cancel</T>
           </Button>
           <Button form={formId} type="submit" disabled={!canSave || saving}>
@@ -580,6 +592,11 @@ function CaptainScheduleEditor({
             )}
           </Button>
         </DialogFooter>
+        <CaptainEditorConfirmation
+          open={confirmDiscard}
+          onDismiss={() => setConfirmDiscard(false)}
+          onConfirm={onClose}
+        />
       </DialogPopup>
     </Dialog>
   );

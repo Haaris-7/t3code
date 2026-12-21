@@ -13,6 +13,7 @@ import {
 } from "../components/ui/dialog";
 import { Textarea } from "../components/ui/textarea";
 import { cn } from "../lib/utils";
+import { CaptainEditorConfirmation } from "./CaptainEditorConfirmation";
 
 export function CaptainMemory({
   profile,
@@ -31,16 +32,27 @@ export function CaptainMemory({
 }) {
   const gt = useGT();
   const [original, setOriginal] = useState(profile.memory);
-  const [memory, setMemory] = useState([profile.memory, addition].filter(Boolean).join("\n\n"));
+  const initialMemory = [original, addition].filter(Boolean).join("\n\n");
+  const [memory, setMemory] = useState(initialMemory);
   const conflict = original !== profile.memory;
   const tooLong = memory.length > 8000;
   const canSave = canEdit && !busy && !tooLong && !conflict && memory.trim() !== original;
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  function requestClose() {
+    if (busy || confirmDiscard) return;
+    if (memory !== initialMemory) setConfirmDiscard(true);
+    else onClose();
+  }
+
   return (
     <Dialog
       open
       disablePointerDismissal
-      onOpenChange={(open) => {
-        if (!open && !busy) onClose();
+      onOpenChange={(open, details) => {
+        if (!open) {
+          details.cancel();
+          requestClose();
+        }
       }}
     >
       <DialogPopup showCloseButton={!busy}>
@@ -102,13 +114,18 @@ export function CaptainMemory({
           )}
         </DialogPanel>
         <DialogFooter>
-          <Button variant="outline" disabled={busy} onClick={onClose}>
+          <Button variant="outline" disabled={busy} onClick={requestClose}>
             <T>Cancel</T>
           </Button>
           <Button disabled={!canSave} onClick={() => void onSave(memory.trim())}>
             <T>Save memory</T>
           </Button>
         </DialogFooter>
+        <CaptainEditorConfirmation
+          open={confirmDiscard}
+          onDismiss={() => setConfirmDiscard(false)}
+          onConfirm={onClose}
+        />
       </DialogPopup>
     </Dialog>
   );

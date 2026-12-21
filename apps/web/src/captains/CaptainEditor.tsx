@@ -21,15 +21,6 @@ import {
   resolveRuntimeModeOptions,
 } from "~/components/chat/runtimeModeConfig";
 import { SETTINGS_PICKER_TRIGGER_CLASSNAME } from "~/components/settings/settingsLayout";
-import {
-  AlertDialog,
-  AlertDialogClose,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogPopup,
-  AlertDialogTitle,
-} from "~/components/ui/alert-dialog";
 import { Button } from "~/components/ui/button";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "~/components/ui/collapsible";
 import {
@@ -65,6 +56,7 @@ import { runtimeModeLimitsTarget, useProviderRuntimeModeLimits } from "~/state/r
 import { EMPTY_SERVER_PROVIDERS } from "~/state/server";
 
 import { CaptainAvatar, avatarIds } from "./CaptainAvatar";
+import { CaptainEditorConfirmation } from "./CaptainEditorConfirmation";
 import { useCaptainActions, useCaptainProfiles } from "./useCaptainActions";
 
 const rolePresets = [
@@ -902,51 +894,20 @@ function CaptainEditorForm({
             )}
           </Button>
         </DialogFooter>
-        <AlertDialog
+        <CaptainEditorConfirmation
           open={confirmation !== null}
-          onOpenChange={(open) => {
-            if (!open) setConfirmation(null);
+          replaceInstructions={confirmation !== null && confirmation !== "discard"}
+          onDismiss={() => setConfirmation(null)}
+          onConfirm={() => {
+            setConfirmation(null);
+            if (confirmation === "discard") {
+              onClose();
+            } else if (confirmation) {
+              setPreset(confirmation);
+              setMission(confirmation.mission);
+            }
           }}
-        >
-          <AlertDialogPopup>
-            <AlertDialogHeader>
-              <AlertDialogTitle>
-                {confirmation === "discard" ? (
-                  <T>Discard unsaved changes?</T>
-                ) : (
-                  <T>Replace role instructions?</T>
-                )}
-              </AlertDialogTitle>
-              <AlertDialogDescription>
-                {confirmation === "discard" ? (
-                  <T>Closing the editor will discard this draft.</T>
-                ) : (
-                  <T>The new template will replace the role instructions you wrote.</T>
-                )}
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-              <AlertDialogClose render={<Button variant="outline" size="multiline" />}>
-                <T>Keep editing</T>
-              </AlertDialogClose>
-              <Button
-                size="multiline"
-                variant="destructive"
-                onClick={() => {
-                  setConfirmation(null);
-                  if (confirmation === "discard") {
-                    onClose();
-                  } else if (confirmation) {
-                    setPreset(confirmation);
-                    setMission(confirmation.mission);
-                  }
-                }}
-              >
-                {confirmation === "discard" ? <T>Discard draft</T> : <T>Replace instructions</T>}
-              </Button>
-            </AlertDialogFooter>
-          </AlertDialogPopup>
-        </AlertDialog>
+        />
       </DialogPopup>
     </Dialog>
   );
