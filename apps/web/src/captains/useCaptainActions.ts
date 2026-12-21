@@ -17,6 +17,8 @@ import {
   WS_METHODS,
   type EnvironmentId,
   type ModelSelection,
+  type NodeId,
+  type OrchestrationV2ThreadShell,
   type ProjectId,
   type RunId,
   type RuntimeMode,
@@ -26,6 +28,7 @@ import {
   type ServerConfig,
   type ThreadId,
 } from "@t3tools/contracts";
+import { truncate } from "@t3tools/shared/String";
 import * as Equal from "effect/Equal";
 import * as Schema from "effect/Schema";
 import { msg, useMessages } from "gt-react";
@@ -430,6 +433,55 @@ export function useCaptainActions() {
 
     send: sendMessage,
 
+    async assign(
+      environmentId: EnvironmentId,
+      profile: CaptainProfile,
+      thread: OrchestrationV2ThreadShell,
+      parentRunId: RunId,
+      parentNodeId: NodeId,
+      commandId: CommandId,
+      task: string,
+    ) {
+      const result = await dispatchTurn({
+        environmentId,
+        input: {
+          type: "delegated_task.request",
+          captainAssignment: true,
+          createdBy: "user",
+          creationSource: "web",
+          commandId,
+          parentThreadId: thread.id,
+          parentRunId,
+          parentNodeId,
+          title: truncate(task, 80),
+          task,
+          modelSelection: thread.modelSelection,
+          runtimeMode: thread.runtimeMode,
+          interactionMode: thread.interactionMode,
+          completionWake: "always",
+          ...(profile.isolation === "worktree"
+            ? {
+                workspaceStrategy: {
+                  type: "worktree",
+                  baseRef: thread.branch ?? "HEAD",
+                  startFromOrigin: false,
+                },
+              }
+            : {}),
+        },
+      });
+      if (result._tag === "Failure") {
+        throw new Error(
+          isAtomCommandOutcomeUnknown(result)
+            ? m(
+                msg(
+                  "Could not confirm the message was sent. Check the thread before sending again.",
+                ),
+              )
+            : atomCommandFailureMessage(result, m),
+        );
+      }
+    },
     async stop(environmentId: EnvironmentId, threadId: ThreadId, runId: RunId): Promise<void> {
       const ref = scopeThreadRef(environmentId, threadId);
       const thread = readThreadShell(ref)?.source;

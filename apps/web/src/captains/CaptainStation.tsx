@@ -1,3 +1,4 @@
+import { CaptainSwarm } from "./CaptainSwarm";
 import { CaptainSchedules } from "./CaptainSchedules";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
@@ -16,6 +17,7 @@ import {
   CircleCheckIcon,
   ClockIcon,
   EllipsisIcon,
+  NetworkIcon,
   FolderIcon,
   GitBranchIcon,
   MessagesSquareIcon,
@@ -173,6 +175,7 @@ export function CaptainStation({
   const tasks = useCaptainSchedules(environmentId).filter((item) => item.threadId === threadId);
   const actions = useCaptainActions();
   const [busy, setBusy] = useState(false);
+  const [swarmOpen, setSwarmOpen] = useState(false);
 
   useOpenThreadFamily(ref, true);
   const projection = useThreadProjection(ref)?.projection;
@@ -357,10 +360,21 @@ export function CaptainStation({
             )
           )}
           <section>
-            <div className="mb-3 flex items-center justify-between gap-2">
-              <h3 className="font-semibold tracking-tight">
+            <div className="mb-3 flex flex-wrap items-center gap-3">
+              <h3 className="me-auto font-semibold tracking-tight">
                 <T>Briefing</T>
               </h3>
+              {captain && canOperate && profile.enabled && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={busy}
+                  onClick={() => setSwarmOpen(true)}
+                >
+                  <NetworkIcon />
+                  <T>Swarm</T>
+                </Button>
+              )}
               <Link
                 className="inline-flex items-center gap-1.5 rounded-md text-sm font-medium text-muted-foreground hover:text-foreground focus-visible:ring-inset focus-visible:ring-2 focus-visible:ring-ring"
                 to="/$environmentId/$threadId"
@@ -553,6 +567,16 @@ export function CaptainStation({
           />
         </aside>
       </div>
+      {swarmOpen && captain && (
+        <CaptainSwarm
+          environmentId={environmentId}
+          profile={profile}
+          thread={captain}
+          projection={projection ?? null}
+          canOperate={canOperate}
+          onClose={() => setSwarmOpen(false)}
+        />
+      )}
       {memoryAddition !== null && (
         <CaptainMemory
           profile={profile}
