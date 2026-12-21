@@ -15,6 +15,7 @@ import {
   CircleAlertIcon,
   CircleCheckIcon,
   ClockIcon,
+  EllipsisIcon,
   FolderIcon,
   GitBranchIcon,
   MessagesSquareIcon,
@@ -37,6 +38,7 @@ import { CaptainCrew } from "./CaptainCrew";
 import { CaptainReportContext, type CaptainRecipient } from "./CaptainReportActions";
 import { CaptainBriefing } from "./CaptainBriefing";
 import { Button, InlineButton } from "../components/ui/button";
+import { Menu, MenuTrigger, MenuPopup, MenuItem } from "../components/ui/menu";
 import { CaptainMemory } from "./CaptainMemory";
 import { toastManager } from "../components/ui/toast";
 import { requestConfirmDialog } from "../confirmDialog";
@@ -195,11 +197,66 @@ export function CaptainStation({
       return false;
     }
   }
+  function disableRole() {
+    void run(async () => {
+      if (
+        tasks.some((task) => task.enabled) &&
+        !(await requestConfirmDialog(
+          gt`Turn off the Captain role? Active schedules will keep sending messages to the ordinary thread. Pause them first if you want check-ins to stop.`,
+        ))
+      )
+        return;
+      await actions.save(environmentId, { ...profile, enabled: false }, profile);
+    });
+  }
+
   const edit = (
-    <Button size="sm" variant="outline" disabled={busy} onClick={onEdit}>
-      <SlidersHorizontalIcon />
-      <T>Edit</T>
-    </Button>
+    <div className="flex items-center gap-1">
+      <Button size="sm" variant="outline" disabled={busy} onClick={onEdit}>
+        <SlidersHorizontalIcon />
+        <T>Edit</T>
+      </Button>
+      <Menu>
+        <MenuTrigger
+          render={
+            <Button
+              size="icon-sm"
+              variant="ghost-muted"
+              disabled={busy}
+              aria-label={gt`More actions for ${{ name }}`}
+            />
+          }
+        >
+          <EllipsisIcon />
+        </MenuTrigger>
+        <MenuPopup align="end">
+          {profile.enabled && (
+            <MenuItem disabled={busy} onClick={disableRole}>
+              {gt`Disable role`}
+            </MenuItem>
+          )}
+          <MenuItem
+            variant="destructive"
+            disabled={busy}
+            onClick={() =>
+              void run(async () => {
+                if (
+                  await requestConfirmDialog(
+                    gt`Remove this Captain and its saved memory? The thread, workers and schedules will remain.`,
+                    { variant: "destructive" },
+                  )
+                ) {
+                  await actions.remove(environmentId, profile);
+                  onRemove();
+                }
+              })
+            }
+          >
+            <T>Remove</T>
+          </MenuItem>
+        </MenuPopup>
+      </Menu>
+    </div>
   );
   return (
     <CaptainReportContext
@@ -328,12 +385,32 @@ export function CaptainStation({
                   />
                 )}
                 {!profile.enabled && (
-                  <p className="text-sm text-muted-foreground">
-                    <T>
-                      Captain instructions are off. Scheduled messages still reach the ordinary
-                      thread.
-                    </T>
-                  </p>
+                  <div className="space-y-3">
+                    <p className="text-sm text-muted-foreground">
+                      <T>
+                        Captain instructions are off. Scheduled messages still reach the ordinary
+                        thread.
+                      </T>
+                    </p>
+                    {canEdit && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={busy}
+                        onClick={() =>
+                          void run(async () => {
+                            await actions.save(
+                              environmentId,
+                              { ...profile, enabled: true },
+                              profile,
+                            );
+                          })
+                        }
+                      >
+                        {gt`Enable role`}
+                      </Button>
+                    )}
+                  </div>
                 )}
               </>
             )}
@@ -436,54 +513,6 @@ export function CaptainStation({
               return draft.prompt;
             }}
           />
-          {canEdit && (
-            <div className="flex flex-wrap items-center gap-1 pt-3">
-              <Button
-                variant="ghost-muted"
-                size="compact"
-                disabled={busy}
-                onClick={() =>
-                  void run(async () => {
-                    if (
-                      profile.enabled &&
-                      tasks.some((task) => task.enabled) &&
-                      !(await requestConfirmDialog(
-                        gt`Turn off the Captain role? Active schedules will keep sending messages to the ordinary thread. Pause them first if you want check-ins to stop.`,
-                      ))
-                    )
-                      return;
-                    await actions.save(
-                      environmentId,
-                      { ...profile, enabled: !profile.enabled },
-                      profile,
-                    );
-                  })
-                }
-              >
-                {profile.enabled ? gt`Disable role` : gt`Enable role`}
-              </Button>
-              <Button
-                variant="ghost-destructive"
-                size="compact"
-                disabled={busy}
-                onClick={() =>
-                  void run(async () => {
-                    if (
-                      await requestConfirmDialog(
-                        gt`Remove this Captain and its saved memory? The thread, workers and schedules will remain.`,
-                        { variant: "destructive" },
-                      )
-                    ) {
-                      await actions.remove(environmentId, profile);
-                      onRemove();
-                    }
-                  })
-                }
-              >
-                <T>Remove</T>
-              </Button>
-            </div>
-          )}
         </aside>
       </div>
       {memoryAddition !== null && (
