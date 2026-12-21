@@ -120,6 +120,7 @@ type StationProps = {
   environmentId: EnvironmentId;
   profile: CaptainProfile;
   recipients: readonly CaptainRecipient[];
+  onComposerReady: (input: HTMLTextAreaElement) => void;
   handOff: (recipient: CaptainProfile, text: string) => void;
   canEdit: boolean;
   canOperate: boolean;
@@ -132,6 +133,7 @@ export function CaptainStation({
   profile,
   recipients,
   handOff,
+  onComposerReady,
   canEdit,
   canOperate,
   onEdit,
@@ -312,6 +314,7 @@ export function CaptainStation({
                 )}
                 {profile.enabled && canOperate && (
                   <CaptainComposer
+                    onReady={onComposerReady}
                     threadRef={ref}
                     name={name}
                     peers={recipients}

@@ -41,6 +41,7 @@ export function CaptainComposer({
   name,
   busy,
   thread,
+  onReady,
   onSend,
   onStop,
 }: {
@@ -49,6 +50,7 @@ export function CaptainComposer({
   name: string;
   busy: boolean;
   thread: OrchestrationV2ThreadShell;
+  onReady: (input: HTMLTextAreaElement) => void;
   onSend: (text: string, steerRunId?: RunId) => Promise<boolean>;
   onStop: (runId: RunId) => Promise<boolean>;
 }) {
@@ -198,7 +200,10 @@ export function CaptainComposer({
         </div>
       ))}
       <textarea
-        ref={composer}
+        ref={(input) => {
+          composer.current = input;
+          if (input) onReady(input);
+        }}
         rows={2}
         value={instruction}
         readOnly={busy}

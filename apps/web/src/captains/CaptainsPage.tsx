@@ -25,7 +25,7 @@ import {
   PowerOffIcon,
   PlusIcon,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { openCommandPalette } from "../commandPaletteBus";
 import { WorkspacePageHeader } from "../components/WorkspacePageHeader";
 import {
@@ -154,6 +154,7 @@ function Roster({ environmentId, online }: { environmentId: EnvironmentId; onlin
   const [editor, setEditor] = useState<{ profile?: CaptainProfile; initialAvatar?: string } | null>(
     null,
   );
+  const handoffTarget = useRef<ThreadId | null>(null);
   const storageKey = `t3code:last-captain:${environmentId}`;
   const requestedId = search.promote ?? search.id;
   const targetId = requestedId ?? readLocalStorageValue(storageKey, "", Schema.String);
@@ -312,7 +313,15 @@ function Roster({ environmentId, online }: { environmentId: EnvironmentId; onlin
                 ) {
                   useComposerDraftStore.getState().setPrompt(target, quotation + prompt);
                 }
+                handoffTarget.current = id;
                 select(id);
+              }}
+              onComposerReady={(input) => {
+                if (handoffTarget.current !== selected.threadId) return;
+                handoffTarget.current = null;
+                if (!input.ownerDocument.defaultView?.matchMedia("(pointer: coarse)").matches) {
+                  input.focus();
+                }
               }}
               environmentId={environmentId}
               canEdit={canEdit}
