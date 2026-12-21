@@ -3,13 +3,29 @@ import type {
   OrchestrationV2ThreadShell,
   ScopedThreadRef,
 } from "@t3tools/contracts";
+import { truncate } from "@t3tools/shared/String";
 import * as DateTime from "effect/DateTime";
 import { T, useGT } from "gt-react";
-import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, ChevronUpIcon } from "lucide-react";
+import {
+  ChevronDownIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  ChevronUpIcon,
+  SearchIcon,
+} from "lucide-react";
 import { useState } from "react";
 import ChatMarkdown from "../components/ChatMarkdown";
 import { RelativeTime } from "../components/RelativeTime";
 import { Button } from "../components/ui/button";
+import {
+  Combobox,
+  ComboboxTrigger,
+  ComboboxPopup,
+  ComboboxSearchInput,
+  ComboboxList,
+  ComboboxItem,
+  ComboboxEmpty,
+} from "../components/ui/combobox";
 import { CaptainReportActions } from "./CaptainReportActions";
 
 function excerpt(text: string) {
@@ -54,7 +70,7 @@ export function CaptainBriefing({
   const full = expanded === update.id;
   const reply = update.role === "assistant";
   const timestamp = DateTime.formatIso(update.updatedAt);
-  const heading = reply ? name : gt`Last request`;
+  const heading = reply ? name : current === lastIndex ? gt`Last request` : gt`Request`;
   function show(next: number) {
     setPinned(next >= lastIndex ? null : (updates[next]?.id ?? null));
     setExpanded(null);
@@ -69,6 +85,16 @@ export function CaptainBriefing({
         <div className="ml-auto flex items-center gap-0.5">
           {lastIndex > 0 && (
             <>
+              {updates.length > 2 && (
+                <BriefingSearch
+                  updates={updates}
+                  name={name}
+                  onSelect={(id) => {
+                    setPinned(id === updates.at(-1)?.id ? null : id);
+                    setExpanded(id);
+                  }}
+                />
+              )}
               <Button
                 variant="ghost-muted"
                 size="icon-xs"
@@ -119,5 +145,87 @@ export function CaptainBriefing({
         </div>
       )}
     </div>
+  );
+}
+
+function BriefingSearch({
+  updates,
+  name,
+  onSelect,
+}: {
+  updates: readonly OrchestrationV2ConversationMessage[];
+  name: string;
+  onSelect: (id: string) => void;
+}) {
+  const gt = useGT();
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const term = query.trim().toLocaleLowerCase();
+  const rows = [];
+  if (open) {
+    for (let index = updates.length - 1; index >= 0 && rows.length < 50; index--) {
+      const update = updates[index];
+      if (!update) continue;
+      const match = term ? update.text.toLocaleLowerCase().indexOf(term) : 0;
+      if (match < 0) continue;
+      const start = match > 16 ? match : 0;
+      rows.push({
+        id: update.id,
+        label: update.role === "assistant" ? name : gt`Request`,
+        timestamp: DateTime.formatIso(update.updatedAt),
+        preview: (start ? "…" : "") + truncate(update.text.slice(start), 120),
+      });
+    }
+  }
+  const ids = rows.map((row) => row.id);
+  const label = gt`Search updates`;
+  return (
+    <Combobox
+      items={ids}
+      filteredItems={ids}
+      filter={null}
+      autoHighlight
+      value={null}
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (!next) setQuery("");
+      }}
+      onValueChange={(id) => {
+        if (id) onSelect(id);
+      }}
+    >
+      <ComboboxTrigger
+        aria-label={label}
+        title={label}
+        render={<Button variant="ghost-muted" size="icon-xs" />}
+      >
+        <SearchIcon />
+      </ComboboxTrigger>
+      <ComboboxPopup align="end" className="w-80">
+        <ComboboxSearchInput
+          aria-label={label}
+          placeholder={label}
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+        />
+        <ComboboxEmpty>{gt`No results found.`}</ComboboxEmpty>
+        <ComboboxList scrollAreaClassName="max-h-72">
+          {rows.map((row, index) => (
+            <ComboboxItem key={row.id} index={index} value={row.id}>
+              <span className="min-w-0">
+                <span className="flex items-center gap-2 text-xs text-muted-foreground">
+                  <span className="truncate font-medium">{row.label}</span>
+                  <RelativeTime timestamp={row.timestamp} />
+                </span>
+                <span className="block truncate" dir="auto">
+                  {row.preview}
+                </span>
+              </span>
+            </ComboboxItem>
+          ))}
+        </ComboboxList>
+      </ComboboxPopup>
+    </Combobox>
   );
 }
