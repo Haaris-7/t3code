@@ -63,6 +63,7 @@ import {
 import { useProjects, useDestinationThreadShells } from "../state/entities";
 import { serverEnvironment } from "../state/server";
 import { useEnvironmentScope } from "../state/session";
+import { useEnvironmentShellHasSnapshot } from "../state/shell";
 import { CaptainAvatar, avatarIds } from "./CaptainAvatar";
 import { CaptainEditor } from "./CaptainEditor";
 import { CaptainStation } from "./CaptainStation";
@@ -83,6 +84,9 @@ export function CaptainsPage() {
       ? primary
       : (connected[0] ?? primary);
   const online = !!environmentId && connected.includes(environmentId);
+  const hasSnapshot = useEnvironmentShellHasSnapshot(environmentId ?? null);
+  const phase = environments.find((host) => host.environmentId === environmentId)?.connection.phase;
+  const loading = !isReady || online || phase === "connecting" || phase === "reconnecting";
   const gt = useGT();
   return (
     <SidebarInset {...workspaceAreaProps("captains", 1)} className="h-dvh min-h-0 overflow-hidden">
@@ -116,11 +120,11 @@ export function CaptainsPage() {
           </div>
         )}
       </WorkspacePageHeader>
-      {environmentId ? (
+      {environmentId && hasSnapshot ? (
         <Roster key={environmentId} environmentId={environmentId} online={online} />
       ) : (
         <p role="status" className="m-auto text-sm text-muted-foreground">
-          {isReady ? gt`Connect to this environment to see its Captains.` : gt`Loading Captains…`}
+          {loading ? gt`Loading Captains…` : gt`Connect to this environment to see its Captains.`}
         </p>
       )}
     </SidebarInset>
