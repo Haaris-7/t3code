@@ -11,6 +11,7 @@ import {
   ThreadId,
   type CaptainProfile,
   type EnvironmentId,
+  type ProjectId,
 } from "@t3tools/contracts";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import * as Schema from "effect/Schema";
@@ -151,9 +152,11 @@ function Roster({ environmentId, online }: { environmentId: EnvironmentId; onlin
   const hasOperateScope = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
   const canOperate = online && hasOperateScope;
   const canEdit = canWrite && canOperate;
-  const [editor, setEditor] = useState<{ profile?: CaptainProfile; initialAvatar?: string } | null>(
-    null,
-  );
+  const [editor, setEditor] = useState<{
+    profile?: CaptainProfile;
+    initialAvatar?: string;
+    initialProjectId?: ProjectId | undefined;
+  } | null>(null);
   const handoffTarget = useRef<ThreadId | null>(null);
   const storageKey = `t3code:last-captain:${environmentId}`;
   const requestedId = search.promote ?? search.id;
@@ -216,7 +219,11 @@ function Roster({ environmentId, online }: { environmentId: EnvironmentId; onlin
   ];
   const create = (initialAvatar: string) => {
     if (!projects.length) openCommandPalette({ open: "add-project" });
-    else setEditor({ initialAvatar });
+    else
+      setEditor({
+        initialAvatar,
+        initialProjectId: threads.find((thread) => thread.id === selected?.threadId)?.projectId,
+      });
   };
   const loaded = useAtomValue(
     serverEnvironment.configValueAtom(environmentId),

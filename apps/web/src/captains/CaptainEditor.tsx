@@ -205,19 +205,26 @@ type CaptainEditorProps = {
   profile?: CaptainProfile | undefined;
   promoteId?: ThreadId | undefined;
   initialAvatar?: string | undefined;
+  initialProjectId?: ProjectId | undefined;
   onClose: () => void;
   onSaved: (threadId: ThreadId) => void;
 };
 
-function useCaptainLaunch(environmentId: EnvironmentId, creating: boolean) {
+function useCaptainLaunch(
+  environmentId: EnvironmentId,
+  creating: boolean,
+  initialProjectId?: ProjectId,
+) {
   const messages = useMessages();
   const [projectId, setProjectId] = useState<ProjectId | null>(null);
   const [chosenModel, setChosenModel] = useState<ModelSelection | null>(null);
   const [chosenRuntimeMode, setRuntimeMode] = useState<RuntimeMode | null>(null);
   const projects = useProjects().filter((project) => project.environmentId === environmentId);
+  const initialProject =
+    projects.find((candidate) => candidate.id === initialProjectId) ?? projects[0];
   const project = projectId
     ? projects.find((candidate) => candidate.id === projectId)
-    : projects[0];
+    : initialProject;
   const settings = useEnvironmentSettings(environmentId);
   const providersByEnvironment = useEnvironmentProvidersIgnoringCheckedAt();
   const providers =
@@ -290,7 +297,7 @@ function useCaptainLaunch(environmentId: EnvironmentId, creating: boolean) {
   return {
     projects,
     project,
-    projectId,
+    projectChanged: projectId !== null && projectId !== initialProject?.id,
     setProjectId,
     model,
     chosenModel,
@@ -314,6 +321,7 @@ function CaptainEditorForm({
   profile,
   promoteId,
   initialAvatar,
+  initialProjectId,
   onClose,
   onSaved,
 }: CaptainEditorProps) {
@@ -363,7 +371,7 @@ function CaptainEditorForm({
   const [confirmation, setConfirmation] = useState<"discard" | RolePreset | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const launch = useCaptainLaunch(environmentId, creating);
+  const launch = useCaptainLaunch(environmentId, creating, initialProjectId);
   const originalName = savedProfile?.name ?? promotedTitle?.slice(0, 60) ?? "";
   const initialName = startingPreset
     ? availablePresetName(startingPreset.name, profiles)
@@ -384,7 +392,7 @@ function CaptainEditorForm({
     memory !== defaultMemory ||
     isolation !== defaultIsolation ||
     maxWorkers !== defaultMaxWorkers ||
-    launch.projectId !== null ||
+    launch.projectChanged ||
     launch.chosenModel !== null ||
     launch.chosenRuntimeMode !== null;
   const workerLimit = Number(maxWorkers);
