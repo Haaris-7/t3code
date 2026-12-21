@@ -327,6 +327,7 @@ function useCaptainSearchItems(
   searching: boolean,
   environments: ReadonlyArray<EnvironmentPresentation>,
   locations: ReadonlyMap<EnvironmentId, { readonly label: string }>,
+  threadItemByValue: ReadonlyMap<string, CommandPaletteActionItem>,
 ): ReadonlyArray<CommandPaletteActionItem> {
   const gt = useGT();
   const navigate = useNavigate();
@@ -339,17 +340,27 @@ function useCaptainSearchItems(
     if (connection.phase !== "connected" || !profiles?.length) return [];
     const environment = locations.get(environmentId)?.label ?? label;
     const description = gt`Captain on ${{ environment }}`;
-    return profiles.map((profile) => ({
-      kind: "action",
-      value: `captain:${scopedThreadKey(scopeThreadRef(environmentId, profile.threadId))}`,
-      title: profile.name || unnamedCaptain,
-      searchTerms: [captainKeyword, "captain", environment],
-      description,
-      icon: <CaptainAvatar avatar={profile.avatar} size={20} />,
-      run: async () => {
-        await navigate({ to: "/captains", search: { env: environmentId, id: profile.threadId } });
-      },
-    }));
+    return profiles.map((profile) => {
+      const thread = threadItemByValue.get(
+        `thread:${environmentId}:${profile.threadId}`,
+      )?.threadSearch;
+      const details = [
+        thread?.projectTitle,
+        thread?.title !== profile.name ? thread?.title : null,
+      ].filter((part): part is string => !!part);
+      return {
+        kind: "action",
+        value: `captain:${scopedThreadKey(scopeThreadRef(environmentId, profile.threadId))}`,
+        title: profile.name || unnamedCaptain,
+        searchTerms: [captainKeyword, "captain", environment, ...details],
+        description: [...details, description].join(" · "),
+        descriptionBelow: details.length > 0,
+        icon: <CaptainAvatar avatar={profile.avatar} size={20} />,
+        run: async () => {
+          await navigate({ to: "/captains", search: { env: environmentId, id: profile.threadId } });
+        },
+      };
+    });
   });
 }
 
@@ -819,11 +830,6 @@ function OpenCommandPaletteDialog(props: {
   const [isRemoteProjectLookingUp, setIsRemoteProjectLookingUp] = useState(false);
   const [isRemoteProjectCloning, setIsRemoteProjectCloning] = useState(false);
   const { environmentLabelById, projectEnvironmentLocationById } = useEnvironmentLookups();
-  const captainSearchItems = useCaptainSearchItems(
-    foldSearchQuery(isActionsOnly ? deferredQuery.slice(1) : deferredQuery).length > 0,
-    environments,
-    projectEnvironmentLocationById,
-  );
   const projectGroups = useSortedProjectGroups(environmentLabelById);
   const contextualProjectRef = resolveThreadActionProjectRef({
     activeDraftThread,
@@ -1233,6 +1239,7 @@ function OpenCommandPaletteDialog(props: {
 
   const {
     threadItems: allThreadItems,
+    threadItemByValue,
     threadMessageItems,
     now: searchNow,
     isSearchPending: isThreadSearchPending,
@@ -1243,6 +1250,12 @@ function OpenCommandPaletteDialog(props: {
     hasInteractedWithResults:
       threadSearchQuery.length > 0 && interactedSearchQuery === threadSearchQuery,
   });
+  const captainSearchItems = useCaptainSearchItems(
+    foldSearchQuery(isActionsOnly ? deferredQuery.slice(1) : deferredQuery).length > 0,
+    environments,
+    projectEnvironmentLocationById,
+    threadItemByValue,
+  );
   // Recent means used recently: written in or opened, whichever is later. The
   // open thread would always lead that list, so it is left out.
   const activeThreadValue = activeThread

@@ -322,6 +322,7 @@ export function useCommandPaletteThreadItems(input: {
 
   return {
     threadItems,
+    threadItemByValue: itemByValue,
     threadMessageItems,
     now,
     isSearchPending: messageSearch.isPending,
