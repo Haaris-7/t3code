@@ -122,33 +122,46 @@ export function CaptainSchedules({
     togglePending.current = false;
   }
 
+  const showAddOnly = canWrite && tasks.length === 0;
+  function addSchedule() {
+    setEditor({
+      id: ScheduledTaskId.make(`scheduled-task:${randomUUID()}`),
+      draft: readDraft(),
+    });
+  }
+
   return (
-    <section aria-labelledby={headingId} className="min-w-0 space-y-3 py-4">
-      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-        <div className="flex min-w-0 items-center gap-2">
-          <CalendarClockIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-          <h3 id={headingId} className="font-semibold wrap-anywhere">
-            <T>Schedules</T>
-          </h3>
+    <section
+      aria-labelledby={headingId}
+      className={showAddOnly ? "py-2" : "min-w-0 space-y-3 py-4"}
+    >
+      {showAddOnly ? (
+        <Button id={headingId} variant="ghost" size="sm-multiline" onClick={addSchedule}>
+          <CalendarClockIcon />
+          {gt`Add schedule`}
+        </Button>
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+          <div className="flex min-w-0 items-center gap-2">
+            <CalendarClockIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+            <h3 id={headingId} className="font-semibold wrap-anywhere">
+              <T>Schedules</T>
+            </h3>
+          </div>
+          {canOperate && canUpsert && profile.enabled && (
+            <Button
+              variant="outline"
+              size="xs"
+              disabled={!canWrite || pendingTask !== null}
+              aria-label={gt`Add schedule`}
+              onClick={addSchedule}
+            >
+              <PlusIcon />
+              <T context="verb, add a schedule">Add</T>
+            </Button>
+          )}
         </div>
-        {canOperate && canUpsert && profile.enabled && (
-          <Button
-            variant="outline"
-            size="xs"
-            disabled={!canWrite || pendingTask !== null}
-            aria-label={gt`Add schedule`}
-            onClick={() =>
-              setEditor({
-                id: ScheduledTaskId.make(`scheduled-task:${randomUUID()}`),
-                draft: readDraft(),
-              })
-            }
-          >
-            <PlusIcon />
-            <T context="verb, add a schedule">Add</T>
-          </Button>
-        )}
-      </div>
+      )}
       {!profile.enabled && tasks.some((task) => task.enabled) && (
         <p className="text-xs text-warning-foreground">
           <T>Active schedules still send messages while the Captain role is off.</T>
@@ -168,7 +181,7 @@ export function CaptainSchedules({
         <p role="status" className="text-sm text-muted-foreground">
           <T>Loading schedules…</T>
         </p>
-      ) : tasks.length === 0 ? (
+      ) : tasks.length === 0 && !showAddOnly ? (
         <p className="text-sm text-muted-foreground">
           <T>No schedules for this Captain.</T>
         </p>

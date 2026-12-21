@@ -387,27 +387,36 @@ export function CaptainStation({
               </div>
             </div>
           </section>
-          <section className="py-4">
-            <div className="flex items-center gap-2">
-              <BrainIcon className="size-4 text-muted-foreground" />
-              <h3 className="flex-1 font-semibold">
-                <T>Memory</T>
-              </h3>
-              {canEdit && (
-                <Button
-                  variant="ghost-muted"
-                  size="icon-xs"
-                  aria-label={gt`Edit memory`}
-                  onClick={() => setMemoryAddition("")}
-                >
-                  <PencilIcon />
-                </Button>
-              )}
+          {canEdit && !profile.memory ? (
+            <div className="py-2">
+              <Button variant="ghost" size="sm-multiline" onClick={() => setMemoryAddition("")}>
+                <BrainIcon />
+                <T>Add to memory</T>
+              </Button>
             </div>
-            <CaptainNote
-              text={profile.memory || gt`Add rules or context to carry into every turn.`}
-            />
-          </section>
+          ) : (
+            <section className="py-4">
+              <div className="flex items-center gap-2">
+                <BrainIcon className="size-4 text-muted-foreground" />
+                <h3 className="flex-1 font-semibold">
+                  <T>Memory</T>
+                </h3>
+                {canEdit && (
+                  <Button
+                    variant="ghost-muted"
+                    size="icon-xs"
+                    aria-label={gt`Edit memory`}
+                    onClick={() => setMemoryAddition("")}
+                  >
+                    <PencilIcon />
+                  </Button>
+                )}
+              </div>
+              <CaptainNote
+                text={profile.memory || gt`Add rules or context to carry into every turn.`}
+              />
+            </section>
+          )}
           <CaptainSchedules
             environmentId={environmentId}
             profile={profile}
