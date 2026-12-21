@@ -402,7 +402,7 @@ export function CaptainStation({
                       ? gt`Working on your request…`
                       : captain.latestRunId
                         ? gt`Open the thread to see the latest activity.`
-                        : gt`Send a goal to start. Your Captain will report back here as the work moves forward.`}
+                        : gt`Send a goal. Updates will appear here.`}
                   </p>
                 )}
                 {profile.enabled && canOperate && (

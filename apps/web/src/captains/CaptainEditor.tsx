@@ -70,7 +70,7 @@ const rolePresets = [
   {
     avatar: "scout",
     name: "Scout",
-    role: msg("PR reviewer"),
+    role: msg("Pull request reviewer"),
     mission:
       "Review pull requests for correctness and regressions. Ask workers to check risky areas and report actionable findings with file and line references.",
   },
@@ -538,7 +538,7 @@ function CaptainEditorForm({
                 ) : promoteId ? (
                   <T>Keep the conversation and give this thread a lasting role.</T>
                 ) : (
-                  <T>Set up a persistent assistant to coordinate work in a project.</T>
+                  <T>Work starts with your first message or scheduled check-in.</T>
                 )}
               </DialogDescription>
             </div>
