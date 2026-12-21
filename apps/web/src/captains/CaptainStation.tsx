@@ -23,6 +23,13 @@ import {
   UsersIcon,
 } from "lucide-react";
 import { useId, useState } from "react";
+import { useComposerDraftStore } from "../composerDraftStore";
+import { readCaptainQuotes } from "./captainQuotes";
+import {
+  captainCanSteerText,
+  captainDraftHasPendingContext,
+  captainDraftNeedsThread,
+} from "./captainTurnControls";
 import { useOpenThreadFamily } from "../components/ThreadRouteView";
 import { observeResize } from "../lib/observeResize";
 import { CaptainCrew } from "./CaptainCrew";
@@ -401,6 +408,19 @@ export function CaptainStation({
             environmentId={environmentId}
             profile={profile}
             canOperate={canOperate && !!captain}
+            readDraft={() => {
+              const draft = useComposerDraftStore.getState().getComposerDraft(ref);
+              if (
+                !captain ||
+                !draft?.prompt.trim() ||
+                captainDraftNeedsThread(draft, captain) ||
+                captainDraftHasPendingContext(ref) ||
+                !captainCanSteerText(draft.prompt) ||
+                readCaptainQuotes(draft.prompt, recipients, gt).length > 0
+              )
+                return null;
+              return draft.prompt;
+            }}
           />
           {canEdit && (
             <div className="flex flex-wrap items-center gap-1 pt-3">

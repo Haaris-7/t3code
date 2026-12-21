@@ -69,6 +69,7 @@ const RUN_STATUS = {
 interface ScheduleEditorTarget {
   readonly id: ScheduledTaskId;
   readonly task?: ScheduledTask;
+  readonly draft?: string | null;
   readonly schedule?: CaptainCheckInSchedule;
 }
 
@@ -76,10 +77,12 @@ export function CaptainSchedules({
   environmentId,
   profile,
   canOperate,
+  readDraft,
 }: {
   readonly environmentId: EnvironmentId;
   readonly profile: CaptainProfile;
   readonly canOperate: boolean;
+  readonly readDraft: () => string | null;
 }) {
   const gt = useGT();
   const messages = useMessages();
@@ -135,7 +138,10 @@ export function CaptainSchedules({
             disabled={!canWrite || pendingTask !== null}
             aria-label={gt`Add schedule`}
             onClick={() =>
-              setEditor({ id: ScheduledTaskId.make(`scheduled-task:${randomUUID()}`) })
+              setEditor({
+                id: ScheduledTaskId.make(`scheduled-task:${randomUUID()}`),
+                draft: readDraft(),
+              })
             }
           >
             <PlusIcon />
@@ -397,6 +403,7 @@ function CaptainScheduleEditor({
   const formId = useId();
   const titleId = useId();
   const promptId = useId();
+  const promptField = useRef<HTMLTextAreaElement>(null);
   const timeId = useId();
   const zoneId = useId();
   const initialTitle = target.task?.title ?? gt`Crew check-in`;
@@ -405,6 +412,7 @@ function CaptainScheduleEditor({
     target.task?.prompt ??
     gt`Check the crew's progress and summarize what changed, what needs my attention and what comes next.`;
   const [prompt, setPrompt] = useState(initialPrompt);
+  const draft = target.draft;
   const initialTime = target.schedule?.timeOfDay.padStart(5, "0") ?? "09:00";
   const initialDays = target.schedule
     ? target.schedule.weekdays?.length
@@ -499,10 +507,26 @@ function CaptainScheduleEditor({
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor={promptId}>
-                  <T>Scheduled message</T>
-                </Label>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <Label htmlFor={promptId}>
+                    <T>Scheduled message</T>
+                  </Label>
+                  {draft && draft !== prompt && (prompt === initialPrompt || !prompt.trim()) && (
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="outline"
+                      onClick={() => {
+                        setPrompt(draft);
+                        promptField.current?.focus();
+                      }}
+                    >
+                      <T>Use draft</T>
+                    </Button>
+                  )}
+                </div>
                 <Textarea
+                  ref={promptField}
                   id={promptId}
                   rows={3}
                   value={prompt}
