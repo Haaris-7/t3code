@@ -8,17 +8,27 @@ import type {
   OrchestrationV2ThreadProjection,
   OrchestrationV2ThreadShell,
 } from "@t3tools/contracts";
+import { truncate } from "@t3tools/shared/String";
 import { Link } from "@tanstack/react-router";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 import { T, useGT, useMessages } from "gt-react";
-import { ArrowUpRightIcon, ChevronDownIcon, SquareIcon } from "lucide-react";
+import { ArrowUpRightIcon, BookOpenTextIcon, ChevronDownIcon, SquareIcon } from "lucide-react";
 import { useId, useState } from "react";
 import ChatMarkdown from "../components/ChatMarkdown";
 import { RelativeTime } from "../components/RelativeTime";
 import { threadRelationshipStatusLabel } from "../components/chat/ThreadRelationshipIcon";
 import { Button } from "../components/ui/button";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../components/ui/collapsible";
+import {
+  Dialog,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogPanel,
+  DialogPopup,
+  DialogTitle,
+} from "../components/ui/dialog";
 import { Input } from "../components/ui/input";
 import {
   Select,
@@ -321,6 +331,79 @@ function workerTurn(row: CrewRow): WorkerTurn | null {
   return { title: row.shell.title, threadId: row.shell.id, runId: row.shell.activeRunId };
 }
 
+function workerStatusLabel(
+  row: CrewRow,
+  gt: ReturnType<typeof useGT>,
+  m: ReturnType<typeof useMessages>,
+) {
+  return row.status === "needs_input"
+    ? gt`Needs input`
+    : row.status === "review_plan"
+      ? gt`Review plan`
+      : row.status === "stopping"
+        ? gt`Stopping`
+        : threadRelationshipStatusLabel(row.status, m);
+}
+
+function CrewDigest({ rows }: { rows: readonly CrewRow[] }) {
+  const gt = useGT();
+  const m = useMessages();
+  const [digest, setDigest] = useState<string | null>(null);
+  const title = gt`Crew digest`;
+  function collect() {
+    setDigest(
+      rows
+        .map((row) => {
+          const heading = [
+            row.title || gt`Worker`,
+            workerStatusLabel(row, gt, m),
+            row.remote?.label,
+            row.shell?.branch,
+          ]
+            .filter(Boolean)
+            .join(" · ");
+          return heading + "\n" + (row.preview ? truncate(row.preview, 480) : gt`No report yet.`);
+        })
+        .join("\n\n"),
+    );
+  }
+  return (
+    <>
+      <Button variant="ghost-muted" size="compact" onClick={collect} disabled={!rows.length}>
+        <BookOpenTextIcon />
+        {title}
+      </Button>
+      <Dialog
+        open={digest !== null}
+        onOpenChange={(open) => {
+          if (!open) setDigest(null);
+        }}
+      >
+        <DialogPopup>
+          <DialogHeader>
+            <DialogTitle>{title}</DialogTitle>
+            <DialogDescription>
+              <T>
+                Report excerpts from the workers on this page, captured when you opened the digest.
+              </T>
+            </DialogDescription>
+          </DialogHeader>
+          <DialogPanel>
+            <p className="text-sm leading-relaxed whitespace-pre-wrap wrap-anywhere" dir="auto">
+              {digest}
+            </p>
+          </DialogPanel>
+          <DialogFooter>
+            <div className="@container/crew flex w-full items-center justify-end gap-1">
+              {digest && <CaptainReportActions allowHandOff workerTitle={title} text={digest} />}
+            </div>
+          </DialogFooter>
+        </DialogPopup>
+      </Dialog>
+    </>
+  );
+}
+
 function CrewMember({
   row,
   onStop,
@@ -340,14 +423,7 @@ function CrewMember({
   const titleId = useId();
   const statusId = useId();
   const timestamp = row.timestamp ? DateTime.formatIso(row.timestamp) : null;
-  const status =
-    row.status === "needs_input"
-      ? gt`Needs input`
-      : row.status === "review_plan"
-        ? gt`Review plan`
-        : row.status === "stopping"
-          ? gt`Stopping`
-          : threadRelationshipStatusLabel(row.status, m);
+  const status = workerStatusLabel(row, gt, m);
   const preview =
     subagentCardPreview({ status: "completed", result: row.preview?.slice(0, 1024) }) ??
     (row.status === "failed" ? gt`The worker run failed.` : gt`No report yet.`);
@@ -513,6 +589,7 @@ export function CaptainCrew({
               : `${matches.length.toLocaleString()} / ${rows.length.toLocaleString()}`}
           </span>
         </h3>
+        {rows.length > 1 && <CrewDigest rows={shown} />}
         {targets.length > 1 && (
           <Button
             size="compact"

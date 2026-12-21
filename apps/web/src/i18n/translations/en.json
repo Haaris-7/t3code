@@ -22833,6 +22833,8 @@
   "fbe1fc7ccfaff3b9": ["Worker slots available: ", ["available"], " of ", ["limit"]],
   "1ddaaecd8f21c266": "Stop these worker turns? Queued messages can still run.",
   "95a7746f642517d8": "Stop workers",
+  "268ab6d606b1a023": "Crew digest",
+  "44c0bb391f6b6773": "Report excerpts from the workers on this page, captured when you opened the digest.",
   "fd5a21808a1d174f": "Scheduled message",
   "8cebd63fc4c967d5": "Only the failed step runs again; what finished before it is kept.",
   "bc1e0a2a0f1e9552": "Needs you",
