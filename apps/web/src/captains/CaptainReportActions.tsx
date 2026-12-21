@@ -85,9 +85,6 @@ export function CaptainReportActions({
               {isCopied ? gt`Copied` : gt`Copy report`}
             </span>
           </Button>
-          <span className="sr-only" role="status">
-            {isCopied ? gt`Report copied` : null}
-          </span>
         </>
       ) : (
         <Menu>
@@ -110,6 +107,9 @@ export function CaptainReportActions({
           </MenuPopup>
         </Menu>
       )}
+      <span className="sr-only" role="status">
+        {isCopied ? (workerTitle === undefined ? gt`Copied` : gt`Report copied`) : null}
+      </span>
     </>
   );
 }
