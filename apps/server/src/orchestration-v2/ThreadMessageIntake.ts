@@ -316,6 +316,34 @@ const sendToThread = Effect.fn("ThreadMessageIntake.sendToThread")(function* (
   );
 });
 
+export const dispatchClientCommand = Effect.fn("ThreadMessageIntake.dispatchClientCommand")(
+  function* (command: OrchestrationV2Command, sender: { readonly managesProviders: boolean }) {
+    if (
+      command.type === "delegated_task.request" &&
+      command.captainAssignment &&
+      command.workspaceStrategy
+    ) {
+      const launches = yield* ThreadLaunch.ThreadLaunchService;
+      return yield* dispatchCommand(command, sender).pipe(
+        Effect.tap((result) => {
+          const child = result.storedEvents.find(
+            ({ event }) =>
+              event.type === "run.created" && event.payload.workspacePreparation !== undefined,
+          )?.event;
+          if (child?.type !== "run.created") return Effect.void;
+          return launches.prepareRun({
+            commandId: command.commandId,
+            threadId: child.threadId,
+            runId: child.payload.id,
+          });
+        }),
+        Effect.uninterruptible,
+      );
+    }
+    return yield* dispatchCommand(command, sender);
+  },
+);
+
 export const makeAttachmentSender = Effect.gen(function* () {
   const sends = yield* KeyedLock.make<CommandId>();
   return Effect.fn("ThreadMessageIntake.sendAttachments")(function* ({
