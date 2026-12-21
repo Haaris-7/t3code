@@ -13,6 +13,7 @@ import {
   type EnvironmentId,
 } from "@t3tools/contracts";
 import { useNavigate, useSearch } from "@tanstack/react-router";
+import * as Schema from "effect/Schema";
 import { T, useGT } from "gt-react";
 import {
   MessageSquarePlusIcon,
@@ -24,7 +25,7 @@ import {
   PowerOffIcon,
   PlusIcon,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { openCommandPalette } from "../commandPaletteBus";
 import { WorkspacePageHeader } from "../components/WorkspacePageHeader";
 import {
@@ -48,6 +49,7 @@ import {
   SelectValue,
 } from "../components/ui/select";
 import { isElectron } from "../env";
+import { readLocalStorageValue, writeLocalStorageValue } from "../hooks/useLocalStorage";
 import { observeResize } from "../lib/observeResize";
 import { cn } from "../lib/utils";
 import { workspaceAreaProps } from "../lib/workspaceFocus";
@@ -144,8 +146,17 @@ function Roster({ environmentId, online }: { environmentId: EnvironmentId; onlin
   const [editor, setEditor] = useState<{ profile?: CaptainProfile; initialAvatar?: string } | null>(
     null,
   );
-  const selected =
-    profiles.find((profile) => profile.threadId === (search.promote ?? search.id)) ?? profiles[0];
+  const storageKey = `t3code:last-captain:${environmentId}`;
+  const requestedId = search.promote ?? search.id;
+  const targetId = requestedId ?? readLocalStorageValue(storageKey, "", Schema.String);
+  const selected = profiles.find((profile) => profile.threadId === targetId) ?? profiles[0];
+  const selectedId = selected?.threadId;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- persist explicit selections without following other tabs while drafting
+  useEffect(() => {
+    if (selectedId && selectedId === requestedId) {
+      writeLocalStorageValue(storageKey, selectedId, "", Schema.String);
+    }
+  }, [requestedId, selectedId, storageKey]);
   const promote =
     search.promote && promotable.some((thread) => thread.id === search.promote)
       ? ThreadId.make(search.promote)
