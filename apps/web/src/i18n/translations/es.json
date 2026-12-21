@@ -23104,6 +23104,7 @@
   "199eee76d3c9f10f": "Comprueba la cobertura de pruebas y ejecuta las pruebas pertinentes.",
   "91f42e753c7c4573": "Comprueba la usabilidad y la accesibilidad con teclado.",
   "5df9b2146a31295a": "Se incluye en cada tarea",
+  "f4128f984773e2e8": "Reutilizar tarea",
   "fd5a21808a1d174f": "Mensaje programado",
   "8cebd63fc4c967d5": "Solo se vuelve a ejecutar el paso que falló; lo que terminó antes se conserva.",
   "bc1e0a2a0f1e9552": "Te necesitan",

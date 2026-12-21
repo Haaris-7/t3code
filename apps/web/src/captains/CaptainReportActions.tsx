@@ -14,6 +14,7 @@ export type CaptainRecipient = CaptainProfile & { readonly detail?: string };
 export const CaptainReportContext = createContext<{
   recipients: readonly CaptainRecipient[];
   handOff: (recipient: CaptainProfile, text: string) => void;
+  reuseAssignment: ((task: string) => void) | null;
   remember: ((text: string) => void) | null;
 } | null>(null);
 

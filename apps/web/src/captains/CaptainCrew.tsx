@@ -14,7 +14,7 @@ import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 import { T, useGT, useMessages } from "gt-react";
 import { ArrowUpRightIcon, BookOpenTextIcon, ChevronDownIcon, SquareIcon } from "lucide-react";
-import { type Ref, useId, useState } from "react";
+import { type Ref, use, useId, useState } from "react";
 import ChatMarkdown from "../components/ChatMarkdown";
 import { RelativeTime } from "../components/RelativeTime";
 import { threadRelationshipStatusLabel } from "../components/chat/ThreadRelationshipIcon";
@@ -41,7 +41,7 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "../components/ui/tooltip"
 import { requestConfirmDialog } from "../confirmDialog";
 import { toastManager } from "../components/ui/toast";
 import { useCaptainActions } from "./useCaptainActions";
-import { CaptainReportActions } from "./CaptainReportActions";
+import { CaptainReportActions, CaptainReportContext } from "./CaptainReportActions";
 import { useClientSettings } from "../hooks/useSettings";
 import { cn } from "../lib/utils";
 import { linkedThreadRouteParams, linkedThreadSurface } from "../linkedThreadSurface";
@@ -202,8 +202,17 @@ function CrewReport({ row }: { row: CrewRow }) {
   const gt = useGT();
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   const timestamp = row.timestamp ? DateTime.formatIso(row.timestamp) : null;
+  const actions = use(CaptainReportContext);
+  const reuse =
+    row.agent?.origin === "app_owned" &&
+    row.agent.createdBy === "user" &&
+    !row.remote &&
+    (row.group === "finished" || row.status === "failed")
+      ? actions?.reuseAssignment
+      : null;
   const needsResult = row.agent?.resultOmitted === true;
-  const parent = useQuietThreadProjection(needsResult ? row.parentRef : null);
+  const needsPrompt = reuse && row.agent?.promptOmitted;
+  const parent = useQuietThreadProjection(needsResult || needsPrompt ? row.parentRef : null);
   const item = parent?.projection.turnItems.findLast(
     (item) => item.type === "subagent" && item.subagentId === row.agent?.id,
   );
@@ -217,6 +226,11 @@ function CrewReport({ row }: { row: CrewRow }) {
       : null,
   );
   const restoredItem = result.data?.item;
+  const prompt = row.agent?.promptOmitted
+    ? restoredItem?.type === "subagent" && !restoredItem.promptOmitted
+      ? restoredItem.prompt
+      : null
+    : row.agent?.prompt;
   const completeResult =
     restoredItem?.type === "subagent" ? crewReportText(restoredItem.result) : null;
   const reported = completeResult ?? row.result;
@@ -265,6 +279,11 @@ function CrewReport({ row }: { row: CrewRow }) {
             </div>
           )}
         </dl>
+      )}
+      {reuse && prompt?.trim() && (
+        <Button size="compact" variant="outline" onClick={() => reuse(prompt.trim())}>
+          <T>Reuse assignment</T>
+        </Button>
       )}
       {row.status === "failed" && (row.error ? !report?.startsWith(row.error) : !report) && (
         <p className="text-sm wrap-anywhere text-destructive-foreground">

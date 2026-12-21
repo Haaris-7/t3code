@@ -32,6 +32,7 @@ import { CaptainEditorConfirmation } from "./CaptainEditorConfirmation";
 import { useCaptainActions } from "./useCaptainActions";
 
 interface SwarmProps {
+  initialTask: string;
   draft: string | null;
   environmentId: EnvironmentId;
   profile: CaptainProfile;
@@ -48,6 +49,7 @@ interface Assignment {
 }
 
 export function CaptainSwarm({
+  initialTask,
   draft,
   environmentId,
   thread,
@@ -62,8 +64,10 @@ export function CaptainSwarm({
   const actions = useCaptainActions();
   const status = useThreadStatus(scopeThreadRef(environmentId, thread.id));
   const policy = useManagedPolicy(environmentId);
-  const [context, setContext] = useState("");
-  const [input, setInput] = useState("");
+  const [firstLine = "", ...details] = initialTask.split(/\r?\n/);
+  const initialContext = details.join("\n").trim();
+  const [context, setContext] = useState(initialContext);
+  const [input, setInput] = useState(firstLine);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [submitted, setSubmitted] = useState<Assignment[] | null>(null);
   const [busy, setBusy] = useState(false);
@@ -104,7 +108,8 @@ export function CaptainSwarm({
           : invalid);
   function requestClose() {
     if (sending.current || confirmDiscard) return;
-    if ((input.trim() || brief) && !submitted) setConfirmDiscard(true);
+    if ((input.trim() !== firstLine || brief !== initialContext) && !submitted)
+      setConfirmDiscard(true);
     else onClose();
   }
   async function launch() {

@@ -176,7 +176,7 @@ export function CaptainStation({
   const tasks = useCaptainSchedules(environmentId).filter((item) => item.threadId === threadId);
   const actions = useCaptainActions();
   const [busy, setBusy] = useState(false);
-  const [swarmOpen, setSwarmOpen] = useState(false);
+  const [swarmDraft, setSwarmDraft] = useState<string | null>(null);
 
   useOpenThreadFamily(ref, true);
   const projection = useThreadProjection(ref)?.projection;
@@ -301,6 +301,7 @@ export function CaptainStation({
       value={{
         recipients: canOperate ? recipients : [],
         handOff,
+        reuseAssignment: canOperate && profile.enabled && captain ? setSwarmDraft : null,
         remember: canEdit && captain ? setMemoryAddition : null,
       }}
     >
@@ -407,7 +408,7 @@ export function CaptainStation({
                       });
                       return;
                     }
-                    setSwarmOpen(true);
+                    setSwarmDraft("");
                   }}
                 >
                   <NetworkIcon />
@@ -595,15 +596,16 @@ export function CaptainStation({
           />
         </aside>
       </div>
-      {swarmOpen && captain && (
+      {swarmDraft !== null && captain && (
         <CaptainSwarm
+          initialTask={swarmDraft}
           draft={readDraft()}
           environmentId={environmentId}
           profile={profile}
           thread={captain}
           projection={projection ?? null}
           canOperate={canOperate}
-          onClose={() => setSwarmOpen(false)}
+          onClose={() => setSwarmDraft(null)}
         />
       )}
       {memoryAddition !== null && (
