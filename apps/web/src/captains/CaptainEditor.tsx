@@ -11,7 +11,7 @@ import type {
 import { createModelSelection, resolveSelectableModel } from "@t3tools/shared/model";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import { msg, T, useGT, useMessages } from "gt-react";
-import { CheckIcon, ChevronDownIcon, SlidersHorizontalIcon } from "lucide-react";
+import { ChevronDownIcon, SlidersHorizontalIcon } from "lucide-react";
 import { type FormEvent, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
@@ -125,47 +125,37 @@ function CaptainRolePresets({
   onSelect: (preset: RolePreset | null) => void;
 }) {
   const messages = useMessages();
-  const legendId = useId();
+  const id = useId();
 
   return (
-    <div className="grid gap-2" role="group" aria-labelledby={legendId}>
-      <div className="flex flex-wrap items-center justify-between gap-x-2">
-        <h3 id={legendId} className="text-sm font-medium">
-          <T>Role template</T>
-        </h3>
-        <Button
-          type="button"
-          size="sm-multiline"
-          variant={selected === null ? "secondary" : "ghost"}
-          aria-pressed={selected === null}
-          onClick={() => onSelect(null)}
-          disabled={disabled}
-        >
-          {selected === null && <CheckIcon aria-hidden />}
-          <T>Write my own</T>
-        </Button>
-      </div>
-      <div className="grid grid-cols-2 gap-2 max-[350px]:grid-cols-1">
-        {rolePresets.map((preset) => (
-          <button
-            key={preset.avatar}
-            type="button"
-            aria-pressed={selected === preset}
-            disabled={disabled}
-            className="flex min-h-14 min-w-0 items-center gap-2.5 rounded-lg border border-border bg-muted/35 px-2.5 py-2 text-start transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-64 aria-pressed:border-ring/75 aria-pressed:bg-accent"
-            onClick={() => onSelect(preset)}
-          >
-            <CaptainAvatar avatar={preset.avatar} size={28} />
-            <span className="grid min-w-0 flex-1 gap-0.5 wrap-anywhere">
-              <span className="text-sm leading-tight font-medium">{messages(preset.role)}</span>
-              <span className="flex items-center gap-1.5 text-xs leading-tight text-muted-foreground">
-                {preset.name}
-                {selected === preset && <CheckIcon aria-hidden className="size-3 shrink-0" />}
+    <div className="grid min-w-0 gap-1.5">
+      <Label htmlFor={id}>
+        <T>Role template</T>
+      </Label>
+      <Select
+        value={selected?.avatar ?? "custom"}
+        disabled={disabled}
+        onValueChange={(value) =>
+          onSelect(rolePresets.find((item) => item.avatar === value) ?? null)
+        }
+      >
+        <SelectTrigger id={id}>
+          <SelectValue>{selected ? messages(selected.role) : <T>Write my own</T>}</SelectValue>
+        </SelectTrigger>
+        <SelectPopup>
+          {rolePresets.map((preset) => (
+            <SelectItem key={preset.avatar} value={preset.avatar} label={messages(preset.role)}>
+              <span className="flex min-w-0 items-center gap-2">
+                <CaptainAvatar avatar={preset.avatar} size={22} />
+                <span className="truncate">{messages(preset.role)}</span>
               </span>
-            </span>
-          </button>
-        ))}
-      </div>
+            </SelectItem>
+          ))}
+          <SelectItem value="custom">
+            <T>Write my own</T>
+          </SelectItem>
+        </SelectPopup>
+      </Select>
     </div>
   );
 }
