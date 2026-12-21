@@ -281,9 +281,7 @@ function Roster({ environmentId, online }: { environmentId: EnvironmentId; onlin
                       variant="outline"
                       size="sm"
                       aria-label={gt`New Captain`}
-                      onClick={() =>
-                        create(avatarIds[profiles.length % avatarIds.length] ?? "atlas")
-                      }
+                      onClick={() => create("atlas")}
                     />
                   }
                 >
