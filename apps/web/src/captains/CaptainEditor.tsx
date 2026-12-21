@@ -359,14 +359,9 @@ function CaptainEditorForm({
     savedProfile?.maxWorkers.toString(),
   );
   const removed = profile !== undefined && latest === undefined;
-  const conflict =
-    avatarConflict ||
-    nameConflict ||
-    missionConflict ||
-    memoryConflict ||
-    isolationConflict ||
-    workersConflict;
-  const [advancedOpen, setAdvancedOpen] = useState(Boolean(profile));
+  const advancedConflict = memoryConflict || isolationConflict || workersConflict;
+  const conflict = avatarConflict || nameConflict || missionConflict || advancedConflict;
+  const [advancedOpen, setAdvancedOpen] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [confirmation, setConfirmation] = useState<"discard" | RolePreset | null>(null);
   const [saving, setSaving] = useState(false);
@@ -749,11 +744,11 @@ function CaptainEditorForm({
             ) : null}
 
             <div className="border-t border-border pt-2">
-              <Collapsible open={advancedOpen} onOpenChange={setAdvancedOpen}>
+              <Collapsible open={advancedOpen || advancedConflict} onOpenChange={setAdvancedOpen}>
                 <CollapsibleTrigger
                   className="group"
                   render={<Button size="sm-multiline" variant="ghost" type="button" />}
-                  disabled={saving}
+                  disabled={saving || advancedConflict}
                 >
                   <SlidersHorizontalIcon aria-hidden />
                   <T>Memory and worker settings</T>
