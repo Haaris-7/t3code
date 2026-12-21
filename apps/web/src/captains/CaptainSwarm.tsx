@@ -32,6 +32,7 @@ import { CaptainEditorConfirmation } from "./CaptainEditorConfirmation";
 import { useCaptainActions } from "./useCaptainActions";
 
 interface SwarmProps {
+  draft: string | null;
   environmentId: EnvironmentId;
   profile: CaptainProfile;
   thread: OrchestrationV2ThreadShell;
@@ -47,6 +48,7 @@ interface Assignment {
 }
 
 export function CaptainSwarm({
+  draft,
   environmentId,
   thread,
   profile,
@@ -60,6 +62,7 @@ export function CaptainSwarm({
   const actions = useCaptainActions();
   const status = useThreadStatus(scopeThreadRef(environmentId, thread.id));
   const policy = useManagedPolicy(environmentId);
+  const [context, setContext] = useState("");
   const [input, setInput] = useState("");
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [submitted, setSubmitted] = useState<Assignment[] | null>(null);
@@ -82,9 +85,11 @@ export function CaptainSwarm({
   const failed = submitted?.filter((item) => item.error !== undefined);
   const count = failed?.length ?? tasks.length;
   const blocked = captainSendBlockReason(thread, policy, m);
+  const brief = context.trim();
+  const withContext = (task: string) => (brief ? task + "\n\n" + brief : task);
   const invalid = tasks
     .slice(0, profile.maxWorkers)
-    .map((task) => getComposerPromptLengthValidationMessage(task, m))
+    .map((task) => getComposerPromptLengthValidationMessage(withContext(task), m))
     .find(Boolean);
   const issue =
     blocked ??
@@ -99,7 +104,7 @@ export function CaptainSwarm({
           : invalid);
   function requestClose() {
     if (sending.current || confirmDiscard) return;
-    if (input.trim() && !submitted) setConfirmDiscard(true);
+    if ((input.trim() || brief) && !submitted) setConfirmDiscard(true);
     else onClose();
   }
   async function launch() {
@@ -107,7 +112,9 @@ export function CaptainSwarm({
     if (sending.current || !run || !root || issue || !count) return;
     sending.current = true;
     setBusy(true);
-    const batch = failed ?? tasks.map((task) => ({ id: CommandId.make(randomUUID()), task }));
+    const batch =
+      failed ??
+      tasks.map((task) => ({ id: CommandId.make(randomUUID()), task: withContext(task) }));
     const results = await Promise.all(
       batch.map(async ({ id, task }): Promise<Assignment> => {
         try {
@@ -174,26 +181,75 @@ export function CaptainSwarm({
                     {!item.error && (
                       <CircleCheckIcon aria-hidden className="me-2 inline size-4 text-success" />
                     )}
-                    {item.task}
+                    {item.task.split("\n", 1)[0]}
                     {item.error && <p className="text-destructive-foreground">{item.error}</p>}
                   </li>
                 ))}
               </ul>
             ) : (
-              <div className="grid gap-2">
-                <Label htmlFor={id}>
-                  <T>Assignments</T>
-                </Label>
-                <Textarea
-                  id={id}
-                  rows={6}
-                  value={input}
-                  onChange={(event) => setInput(event.target.value)}
-                  placeholder={gt`One assignment per line`}
-                  disabled={busy}
-                  aria-describedby={id + "-capacity"}
-                />
-              </div>
+              <>
+                <div className="grid gap-2">
+                  <div className="flex min-h-7 flex-wrap items-center justify-between gap-1">
+                    <Label htmlFor={id}>
+                      <T>Assignments</T>
+                    </Label>
+                    {available >= 2 && (
+                      <Button
+                        size="compact"
+                        variant="ghost-muted"
+                        disabled={busy || !!input.trim()}
+                        onClick={() => {
+                          setInput(
+                            [
+                              gt`Review the changes for bugs and cite file locations.`,
+                              gt`Check test coverage and run the relevant tests.`,
+                              gt`Check usability and keyboard accessibility.`,
+                            ]
+                              .slice(0, available)
+                              .join("\n"),
+                          );
+                        }}
+                      >
+                        <T>Split a review</T>
+                      </Button>
+                    )}
+                  </div>
+                  <Textarea
+                    id={id}
+                    rows={4}
+                    value={input}
+                    onChange={(event) => setInput(event.target.value)}
+                    placeholder={gt`One assignment per line`}
+                    disabled={busy}
+                    aria-describedby={id + "-capacity"}
+                  />
+                </div>
+                <div className="grid gap-2">
+                  <div className="flex min-h-7 flex-wrap items-center justify-between gap-1">
+                    <Label htmlFor={id + "-context"}>
+                      <T>Shared context (optional)</T>
+                    </Label>
+                    {draft && (
+                      <Button
+                        size="compact"
+                        variant="ghost-muted"
+                        disabled={busy || !!context.trim()}
+                        onClick={() => setContext(draft)}
+                      >
+                        <T>Use draft</T>
+                      </Button>
+                    )}
+                  </div>
+                  <Textarea
+                    id={id + "-context"}
+                    rows={2}
+                    value={context}
+                    onChange={(event) => setContext(event.target.value)}
+                    disabled={busy}
+                    placeholder={gt`Included with every assignment`}
+                  />
+                </div>
+              </>
             )}
             <p id={id + "-capacity"} role="status" className="text-sm text-muted-foreground">
               {gt`Worker slots available: ${{ available }} of ${{ limit: profile.maxWorkers }}`}

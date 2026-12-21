@@ -183,6 +183,20 @@ export function CaptainStation({
   const [memoryAddition, setMemoryAddition] = useState<string | null>(null);
   const crewHeading = useRef<HTMLHeadingElement>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
+  function readDraft() {
+    const draft = useComposerDraftStore.getState().getComposerDraft(ref);
+    if (
+      !captain ||
+      !draft?.prompt.trim() ||
+      captainDraftNeedsThread(draft, captain) ||
+      captainDraftHasPendingContext(ref) ||
+      !captainCanSteerText(draft.prompt) ||
+      draft.prompt.trim() === delegationPrompt(gt).trim() ||
+      readCaptainQuotes(draft.prompt, recipients, gt).length > 0
+    )
+      return null;
+    return draft.prompt;
+  }
   function canReuseText(draft: ComposerThreadDraftState | null) {
     return !!captain && !draft?.prompt && (!draft || !captainDraftNeedsThread(draft, captain));
   }
@@ -577,25 +591,13 @@ export function CaptainStation({
             environmentId={environmentId}
             profile={profile}
             canOperate={canOperate && !!captain}
-            readDraft={() => {
-              const draft = useComposerDraftStore.getState().getComposerDraft(ref);
-              if (
-                !captain ||
-                !draft?.prompt.trim() ||
-                captainDraftNeedsThread(draft, captain) ||
-                captainDraftHasPendingContext(ref) ||
-                !captainCanSteerText(draft.prompt) ||
-                draft.prompt.trim() === delegationPrompt(gt).trim() ||
-                readCaptainQuotes(draft.prompt, recipients, gt).length > 0
-              )
-                return null;
-              return draft.prompt;
-            }}
+            readDraft={readDraft}
           />
         </aside>
       </div>
       {swarmOpen && captain && (
         <CaptainSwarm
+          draft={readDraft()}
           environmentId={environmentId}
           profile={profile}
           thread={captain}

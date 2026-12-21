@@ -467,7 +467,7 @@ export function useCaptainActions() {
           parentThreadId: thread.id,
           parentRunId,
           parentNodeId,
-          title: truncate(task, 80),
+          title: truncate(task.split("\n", 1)[0] ?? task, 80),
           task,
           modelSelection: thread.modelSelection,
           runtimeMode: thread.runtimeMode,
