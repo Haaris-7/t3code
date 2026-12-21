@@ -27,6 +27,7 @@ import { useComposerDraftStore } from "../composerDraftStore";
 import { readCaptainQuotes } from "./captainQuotes";
 import {
   captainCanSteerText,
+  delegationPrompt,
   captainDraftHasPendingContext,
   captainDraftNeedsThread,
 } from "./captainTurnControls";
@@ -419,6 +420,7 @@ export function CaptainStation({
                 captainDraftNeedsThread(draft, captain) ||
                 captainDraftHasPendingContext(ref) ||
                 !captainCanSteerText(draft.prompt) ||
+                draft.prompt.trim() === delegationPrompt(gt).trim() ||
                 readCaptainQuotes(draft.prompt, recipients, gt).length > 0
               )
                 return null;

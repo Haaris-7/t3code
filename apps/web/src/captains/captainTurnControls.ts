@@ -12,7 +12,7 @@ import {
 } from "@t3tools/contracts";
 import { isSlashCommand } from "@t3tools/shared/composerTrigger";
 import { modelSelectionsEqual } from "@t3tools/shared/model";
-import { msg } from "gt-react";
+import { msg, type useGT } from "gt-react";
 import { threadHandoffSendBlockReason } from "../components/chat/ThreadHandoffBanner";
 import { pendingDraftWork } from "../components/chat/pendingDraftWork";
 import { hasPendingKeys } from "../components/chat/pendingKeys";
@@ -63,6 +63,10 @@ export function captainDraftHasPendingContext(ref: ScopedThreadRef): boolean {
     key !== null &&
     (hasPendingKeys(key) || pendingDraftWork.has(key) || countPreparingComposerImages(key) > 0)
   );
+}
+
+export function delegationPrompt(gt: ReturnType<typeof useGT>) {
+  return gt`Break this goal into independent assignments. Delegate them to your crew, then verify the combined result and report back. Goal: `;
 }
 
 export function captainCanSteerText(text: string): boolean {

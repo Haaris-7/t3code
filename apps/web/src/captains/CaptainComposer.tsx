@@ -29,6 +29,7 @@ import { useQuietThreadProjection, useThreadStatus } from "../state/entities";
 import { useManagedPolicy } from "../state/managedPolicy";
 import {
   captainCanSteerText,
+  delegationPrompt,
   captainDraftHasPendingContext,
   captainDraftNeedsThread,
   captainSendBlockReason,
@@ -79,8 +80,11 @@ export function CaptainComposer({
   const quotes = plainText ? [] : readCaptainQuotes(text, peers, gt);
   const instructionStart = quotes.at(-1)?.end ?? 0;
   const instruction = text.slice(instructionStart);
+  const prefix = delegationPrompt(gt);
+  const delegating = instruction.startsWith(prefix);
+  const hasGoal = !!instruction.trim() && instruction.trim() !== prefix.trim();
   const invalid = text.length > 0 ? getComposerPromptLengthValidationMessage(text, m) : null;
-  const canSend = !needsThread && !blocked && !invalid && !busy && !!instruction.trim();
+  const canSend = !needsThread && !blocked && !invalid && !busy && hasGoal;
   const canSteer = canSend && !stopping && captainCanSteerText(text);
   function suggest(prompt: string) {
     setPrompt(threadRef, prompt);
@@ -239,43 +243,46 @@ export function CaptainComposer({
       )}
       <div className="flex flex-wrap items-end gap-x-2 gap-y-1 p-2">
         <div className="flex min-w-0 flex-auto flex-wrap items-center gap-1">
-          {!text.trim() ? (
-            <>
-              <Button
-                variant="ghost-muted"
-                size="compact"
-                disabled={busy}
-                onClick={() =>
-                  suggest(
-                    gt`Give me a concise digest of progress, decisions you need from me and next steps. Check worker reports first.`,
-                  )
-                }
-              >
-                <RadioIcon />
-                <T>Get digest</T>
-              </Button>
-              <Button
-                variant="ghost-muted"
-                size="compact"
-                disabled={busy}
-                onClick={() =>
-                  suggest(
-                    gt`Break this goal into independent assignments. Delegate them to your crew, then verify the combined result and report back. Goal: `,
-                  )
-                }
-              >
-                <NetworkIcon />
-                <T>Delegate</T>
-              </Button>
-            </>
-          ) : (
+          {!text.trim() && (
+            <Button
+              variant="ghost-muted"
+              size="compact"
+              disabled={busy}
+              onClick={() =>
+                suggest(
+                  gt`Give me a concise digest of progress, decisions you need from me and next steps. Check worker reports first.`,
+                )
+              }
+            >
+              <RadioIcon />
+              <T>Get digest</T>
+            </Button>
+          )}
+          {captainCanSteerText(instruction) && (
+            <Button
+              variant={delegating ? "secondary" : "ghost-muted"}
+              size="compact"
+              aria-pressed={delegating}
+              disabled={busy}
+              onClick={() => {
+                const goal = delegating ? instruction.slice(prefix.length) : prefix + instruction;
+                suggest(text.slice(0, instructionStart) + goal);
+              }}
+            >
+              <NetworkIcon />
+              <T>Delegate</T>
+            </Button>
+          )}
+          {!!text.trim() && (
             <Link
               to="/$environmentId/$threadId"
               params={threadRef}
               className="flex min-h-7 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-inset focus-visible:ring-2 focus-visible:ring-ring"
             >
               <PaperclipIcon className="size-3.5 shrink-0" />
-              <T>Add context in thread</T>
+              <span className="@max-md:sr-only">
+                <T>Add context in thread</T>
+              </span>
             </Link>
           )}
         </div>
