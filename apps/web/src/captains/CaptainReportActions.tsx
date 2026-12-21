@@ -9,8 +9,10 @@ import { toastManager } from "../components/ui/toast";
 import { useCopyToClipboard } from "../hooks/useCopyToClipboard";
 import { CaptainAvatar } from "./CaptainAvatar";
 
+export type CaptainRecipient = CaptainProfile & { readonly detail?: string };
+
 export const CaptainReportContext = createContext<{
-  recipients: readonly CaptainProfile[];
+  recipients: readonly CaptainRecipient[];
   handOff: (recipient: CaptainProfile, text: string) => void;
   remember: ((text: string) => void) | null;
 } | null>(null);
@@ -51,7 +53,16 @@ export function CaptainReportActions({
                 onClick={() => actions.handOff(recipient, attributedText)}
               >
                 <CaptainAvatar avatar={recipient.avatar} size={22} />
-                <span className="max-w-56 truncate">{recipient.name}</span>
+                <span className="min-w-0 max-w-56">
+                  <span className="block truncate" dir="auto">
+                    {recipient.name}
+                  </span>
+                  {recipient.detail && (
+                    <span className="block truncate text-xs text-muted-foreground" dir="auto">
+                      {recipient.detail}
+                    </span>
+                  )}
+                </span>
               </MenuItem>
             ))}
           </MenuPopup>

@@ -130,7 +130,15 @@ function Roster({ environmentId, online }: { environmentId: EnvironmentId; onlin
   const navigate = useNavigate();
   const search = useSearch({ from: "/_chat/captains" });
   const profiles = useCaptainProfiles(environmentId);
-  const showSwitcher = new Set(profiles.map((profile) => profile.avatar)).size < profiles.length;
+  const names = new Set<string>();
+  const repeatedNames = new Set<string>();
+  const portraits = new Set<string>();
+  for (const { name, avatar } of profiles) {
+    if (names.has(name)) repeatedNames.add(name);
+    names.add(name);
+    portraits.add(avatarIds.find((id) => id === avatar) ?? "atlas");
+  }
+  const showSwitcher = repeatedNames.size > 0 || portraits.size < profiles.length;
   const projects = useProjects().filter((project) => project.environmentId === environmentId);
   const threads = useDestinationThreadShells(true).filter(
     (thread) => thread.environmentId === environmentId,
@@ -169,8 +177,11 @@ function Roster({ environmentId, online }: { environmentId: EnvironmentId; onlin
       replace,
     });
   }
+  const projectNames = new Map(projects.map((project) => [project.id, project.title]));
+  const projectByThread = new Map<ThreadId, string | undefined>();
   const status = new Map<ThreadId, "attention" | "active">();
   for (const thread of threads) {
+    if (existing.has(thread.id)) projectByThread.set(thread.id, projectNames.get(thread.projectId));
     const root = thread.lineage.rootThreadId ?? thread.id;
     if (
       thread.hasPendingApprovals ||
@@ -246,8 +257,8 @@ function Roster({ environmentId, online }: { environmentId: EnvironmentId; onlin
                 <CaptainSwitcher
                   profiles={profiles}
                   selected={selected}
-                  projects={projects}
-                  threads={threads}
+                  projectByThread={projectByThread}
+                  mobileOnly={profiles.length <= avatarIds.length && repeatedNames.size === 0}
                   status={status}
                   onSelect={select}
                 />
@@ -278,7 +289,18 @@ function Roster({ environmentId, online }: { environmentId: EnvironmentId; onlin
             <CaptainStation
               key={selected.threadId}
               profile={selected}
-              recipients={profiles.filter((profile) => profile.enabled && profile !== selected)}
+              recipients={profiles
+                .filter((profile) => profile.enabled && profile !== selected)
+                .map((profile) =>
+                  repeatedNames.has(profile.name)
+                    ? {
+                        ...profile,
+                        detail: [projectByThread.get(profile.threadId), profile.mission]
+                          .filter(Boolean)
+                          .join(" · "),
+                      }
+                    : profile,
+                )}
               handOff={(recipient, text) => {
                 const id = recipient.threadId;
                 const target = scopeThreadRef(environmentId, id);
@@ -379,33 +401,26 @@ function Roster({ environmentId, online }: { environmentId: EnvironmentId; onlin
 function CaptainSwitcher({
   profiles,
   selected,
-  projects,
-  threads,
+  projectByThread,
+  mobileOnly,
   status,
   onSelect,
 }: {
   profiles: readonly CaptainProfile[];
   selected: CaptainProfile;
-  projects: ReturnType<typeof useProjects>;
-  threads: ReturnType<typeof useDestinationThreadShells>;
+  projectByThread: ReadonlyMap<ThreadId, string | undefined>;
+  mobileOnly: boolean;
   status: ReadonlyMap<ThreadId, "attention" | "active">;
   onSelect: (id: ThreadId) => void;
 }) {
   const gt = useGT();
-  const [open, setOpen] = useState(false);
   const needsAttention = profiles.some(
     (profile) => profile !== selected && status.get(profile.threadId) === "attention",
-  );
-  const names = new Map(projects.map((project) => [project.id, project.title]));
-  const projectByThread = new Map(
-    open ? threads.map((thread) => [thread.id, names.get(thread.projectId)]) : [],
   );
   return (
     <Combobox
       items={profiles}
       value={selected}
-      open={open}
-      onOpenChange={setOpen}
       itemToStringLabel={(profile) => profile.name}
       itemToStringValue={(profile) => profile.threadId}
       filter={(profile, query) => {
@@ -421,10 +436,7 @@ function CaptainSwitcher({
     >
       <ComboboxTrigger
         aria-label={gt`Your Captains`}
-        className={cn(
-          "min-w-0 flex-1 @md:flex-none",
-          profiles.length <= avatarIds.length && "@md:hidden",
-        )}
+        className={cn("min-w-0 flex-1 @md:flex-none", mobileOnly && "@md:hidden")}
         render={<Button variant="outline" size="sm-touch" />}
       >
         <span className="flex min-w-0 flex-1 items-center gap-2 @md:hidden">

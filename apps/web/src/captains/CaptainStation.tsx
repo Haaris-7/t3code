@@ -33,7 +33,7 @@ import {
 import { useOpenThreadFamily } from "../components/ThreadRouteView";
 import { observeResize } from "../lib/observeResize";
 import { CaptainCrew } from "./CaptainCrew";
-import { CaptainReportContext } from "./CaptainReportActions";
+import { CaptainReportContext, type CaptainRecipient } from "./CaptainReportActions";
 import { CaptainBriefing } from "./CaptainBriefing";
 import { Button, InlineButton } from "../components/ui/button";
 import { CaptainMemory } from "./CaptainMemory";
@@ -119,7 +119,7 @@ function CaptainNote({ text }: { text: string }) {
 type StationProps = {
   environmentId: EnvironmentId;
   profile: CaptainProfile;
-  recipients: readonly CaptainProfile[];
+  recipients: readonly CaptainRecipient[];
   handOff: (recipient: CaptainProfile, text: string) => void;
   canEdit: boolean;
   canOperate: boolean;
