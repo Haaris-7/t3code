@@ -127,7 +127,7 @@ function Roster({ environmentId, online }: { environmentId: EnvironmentId; onlin
   const navigate = useNavigate();
   const search = useSearch({ from: "/_chat/captains" });
   const profiles = useCaptainProfiles(environmentId);
-  const showSwitcher = profiles.length > avatarIds.length;
+  const showSwitcher = new Set(profiles.map((profile) => profile.avatar)).size < profiles.length;
   const projects = useProjects().filter((project) => project.environmentId === environmentId);
   const threads = useDestinationThreadShells(true).filter(
     (thread) => thread.environmentId === environmentId,
@@ -407,7 +407,10 @@ function CaptainSwitcher({
     >
       <ComboboxTrigger
         aria-label={gt`Your Captains`}
-        className="min-w-0 flex-1 @md:flex-none"
+        className={cn(
+          "min-w-0 flex-1 @md:flex-none",
+          profiles.length <= avatarIds.length && "@md:hidden",
+        )}
         render={<Button variant="outline" size="sm-touch" />}
       >
         <span className="flex min-w-0 flex-1 items-center gap-2 @md:hidden">
