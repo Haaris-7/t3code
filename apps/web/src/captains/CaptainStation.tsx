@@ -184,6 +184,7 @@ export function CaptainStation({
   const canReuse = useComposerDraftStore((store) => canReuseText(store.getComposerDraft(ref)));
   const plan = projection?.plans.findLast((item) => item.kind === "todo_list");
   const needs = captain ? [captain, ...crew].filter(needsInput) : [];
+  const ownRequest = needs.length === 1 && needs[0] === captain;
   async function run(action: () => Promise<void>) {
     if (busy) return false;
     setBusy(true);
@@ -301,7 +302,7 @@ export function CaptainStation({
                 <span className="text-xs">
                   <T>Role off</T>
                 </span>
-              ) : captain ? (
+              ) : captain && !ownRequest ? (
                 <Status thread={captain} />
               ) : null}
             </div>
@@ -320,25 +321,40 @@ export function CaptainStation({
       </div>
       <div className="mt-6 grid min-w-0 gap-8 @3xl:grid-cols-[minmax(0,1fr)_265px] @3xl:gap-10">
         <div className="min-w-0 space-y-7">
-          {needs.length > 0 && (
-            <div className="space-y-1 rounded-xl border border-warning/35 bg-warning/8 p-3">
-              <h3 className="mb-2 flex items-center gap-2 text-sm font-semibold">
-                <CircleAlertIcon className="size-4 text-warning-foreground" />
+          {ownRequest && captain ? (
+            <Link
+              to="/$environmentId/$threadId"
+              params={ref}
+              className="flex items-center gap-2 rounded-xl border border-warning/35 bg-warning/8 p-3 text-sm hover:bg-warning/15 focus-visible:ring-inset focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <CircleAlertIcon className="size-4 shrink-0 text-warning-foreground" />
+              <span className="flex-1 font-semibold">
                 <T>Needs you</T>
-              </h3>
-              {needs.map((thread) => (
-                <Link
-                  key={thread.id}
-                  to="/$environmentId/$threadId"
-                  params={{ environmentId, threadId: thread.id }}
-                  className="flex items-center gap-3 rounded-md p-1 text-sm hover:bg-warning/15"
-                >
-                  <span className="min-w-0 flex-1 truncate">{thread.title}</span>
-                  {thread.pendingRuntimeRequest ? gt`Respond` : gt`Review plan`}
-                  <ChevronRightIcon className="size-4" />
-                </Link>
-              ))}
-            </div>
+              </span>
+              {captain.pendingRuntimeRequest ? gt`Respond` : gt`Review plan`}
+              <ChevronRightIcon className="size-4 shrink-0" />
+            </Link>
+          ) : (
+            needs.length > 0 && (
+              <div className="space-y-1 rounded-xl border border-warning/35 bg-warning/8 p-3">
+                <h3 className="mb-2 flex items-center gap-2 text-sm font-semibold">
+                  <CircleAlertIcon className="size-4 text-warning-foreground" />
+                  <T>Needs you</T>
+                </h3>
+                {needs.map((thread) => (
+                  <Link
+                    key={thread.id}
+                    to="/$environmentId/$threadId"
+                    params={{ environmentId, threadId: thread.id }}
+                    className="flex items-center gap-3 rounded-md p-1 text-sm hover:bg-warning/15"
+                  >
+                    <span className="min-w-0 flex-1 truncate">{thread.title}</span>
+                    {thread.pendingRuntimeRequest ? gt`Respond` : gt`Review plan`}
+                    <ChevronRightIcon className="size-4" />
+                  </Link>
+                ))}
+              </div>
+            )
           )}
           <section>
             <div className="mb-3 flex items-center justify-between gap-2">
