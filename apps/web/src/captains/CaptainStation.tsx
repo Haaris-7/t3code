@@ -10,6 +10,7 @@ import { Link } from "@tanstack/react-router";
 import * as DateTime from "effect/DateTime";
 import { T, useGT } from "gt-react";
 import {
+  ArrowDownIcon,
   ArrowUpRightIcon,
   BrainIcon,
   ChevronRightIcon,
@@ -180,6 +181,7 @@ export function CaptainStation({
   useOpenThreadFamily(ref, true);
   const projection = useThreadProjection(ref)?.projection;
   const [memoryAddition, setMemoryAddition] = useState<string | null>(null);
+  const crewHeading = useRef<HTMLHeadingElement>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
   function canReuseText(draft: ComposerThreadDraftState | null) {
     return !!captain && !draft?.prompt && (!draft || !captainDraftNeedsThread(draft, captain));
@@ -308,6 +310,19 @@ export function CaptainStation({
               ) : captain && !ownRequest ? (
                 <Status thread={captain} />
               ) : null}
+              {(crew.length > 0 || !!projection?.subagents.length) && (
+                <button
+                  type="button"
+                  className="inline-flex items-center gap-1 rounded-md py-1 text-xs font-medium text-white/90 hover:text-white hover:underline focus-visible:outline-2 focus-visible:-outline-offset-2"
+                  onClick={() => {
+                    crewHeading.current?.focus({ preventScroll: true });
+                    crewHeading.current?.scrollIntoView({ block: "start" });
+                  }}
+                >
+                  <T>Crew</T>
+                  <ArrowDownIcon aria-hidden className="size-3.5" />
+                </button>
+              )}
             </div>
             <div className="mt-1.5 flex min-w-0 items-center gap-1.5 text-xs text-white/90 @sm:text-sm">
               <FolderIcon className="size-3.5 shrink-0" />
@@ -369,7 +384,17 @@ export function CaptainStation({
                   size="sm"
                   variant="outline"
                   disabled={busy}
-                  onClick={() => setSwarmOpen(true)}
+                  onClick={() => {
+                    if (!captain.latestRunId && !captain.activeRunId && composer.current) {
+                      composer.current.focus();
+                      toastManager.add({
+                        type: "info",
+                        title: gt`Send a goal to the Captain first, then start a swarm.`,
+                      });
+                      return;
+                    }
+                    setSwarmOpen(true);
+                  }}
                 >
                   <NetworkIcon />
                   <T>Swarm</T>
@@ -491,6 +516,7 @@ export function CaptainStation({
             </details>
           )}
           <CaptainCrew
+            headingRef={crewHeading}
             canOperate={canOperate}
             environmentId={environmentId}
             crew={crew}

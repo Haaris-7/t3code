@@ -14,7 +14,7 @@ import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 import { T, useGT, useMessages } from "gt-react";
 import { ArrowUpRightIcon, BookOpenTextIcon, ChevronDownIcon, SquareIcon } from "lucide-react";
-import { useId, useState } from "react";
+import { type Ref, useId, useState } from "react";
 import ChatMarkdown from "../components/ChatMarkdown";
 import { RelativeTime } from "../components/RelativeTime";
 import { threadRelationshipStatusLabel } from "../components/chat/ThreadRelationshipIcon";
@@ -514,11 +514,13 @@ function CrewMember({
 }
 
 export function CaptainCrew({
+  headingRef,
   environmentId,
   canOperate,
   crew,
   subagents,
 }: {
+  headingRef: Ref<HTMLHeadingElement>;
   environmentId: EnvironmentId;
   canOperate: boolean;
   crew: readonly OrchestrationV2ThreadShell[];
@@ -581,7 +583,12 @@ export function CaptainCrew({
   return (
     <section className="@container/crew min-w-0" aria-labelledby={headingId}>
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b pb-2">
-        <h3 id={headingId} className="flex items-baseline gap-2 font-semibold tracking-tight">
+        <h3
+          ref={headingRef}
+          tabIndex={-1}
+          id={headingId}
+          className="flex scroll-mt-6 items-baseline gap-2 rounded-md font-semibold tracking-tight focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+        >
           <T>Crew</T>
           <span className="text-sm font-normal tabular-nums text-muted-foreground">
             {matches.length === rows.length
