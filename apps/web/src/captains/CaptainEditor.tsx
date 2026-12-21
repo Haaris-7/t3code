@@ -368,7 +368,9 @@ function CaptainEditorForm({
   const initialName = startingPreset
     ? availablePresetName(startingPreset.name, profiles)
     : originalName;
-  const name = nameOverride ?? (preset ? availablePresetName(preset.name, profiles) : originalName);
+  const name =
+    nameOverride ??
+    (creating && preset ? availablePresetName(preset.name, profiles) : originalName);
   const avatar = avatarOverride ?? preset?.avatar ?? defaultAvatar;
   const visibleAvatar = avatarIds.find((id) => id === avatar) ?? avatarIds[0];
   const mission = missionOverride ?? defaultMission;
@@ -556,7 +558,7 @@ function CaptainEditorForm({
               event.currentTarget.requestSubmit();
             }}
           >
-            {creating && (
+            {!profile && (
               <CaptainRolePresets selected={preset} onSelect={choosePreset} disabled={saving} />
             )}
 
