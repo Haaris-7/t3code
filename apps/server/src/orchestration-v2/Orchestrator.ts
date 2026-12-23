@@ -115,6 +115,7 @@ import {
 import { isPlaceholderThreadTitle } from "./placeholderThreadTitle.ts";
 import { combinePullRequestWatchWakes, type PullRequestWatchWake } from "./pullRequestWatch.ts";
 import { outputRequestProblem } from "./runOutput.ts";
+import { HostResources } from "../resourceTelemetry/HostResources.ts";
 import { captainTeam, captainResourceProblem } from "./captainContext.ts";
 import { userFacingDispatchErrorMessage } from "./UserFacingErrors.ts";
 import * as WorktreeSetupTracker from "../project/WorktreeSetupTracker.ts";
@@ -1953,6 +1954,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
   const backgroundCompactions = yield* BackgroundCompactions;
   const providerSwitchService = yield* ProviderSwitchServiceV2;
   const serverSettings = yield* ServerSettings.ServerSettingsService;
+  const hostResources = yield* Effect.serviceOption(HostResources);
   const runtimePolicy = yield* RuntimePolicyV2;
   // Dispatch records the checkpoint root. ProviderTurnStartService discovers the live folders after commit.
   const resolveCheckpointCwd = (thread: OrchestrationV2AppThread, modelSelection: ModelSelection) =>
@@ -11657,6 +11659,95 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     },
   );
 
+  const checkCaptainAdmission = Effect.fn("Orchestrator.checkCaptainAdmission")(function* (
+    command: Extract<
+      OrchestrationV2Command,
+      { type: "delegated_task.request" | "message.dispatch" }
+    >,
+    followup?: {
+      parentThreadId: ThreadId;
+      modelSelection: OrchestrationV2Run["modelSelection"];
+      runtimeMode: OrchestrationV2AppThread["runtimeMode"];
+    },
+  ) {
+    const scheduled = command.type === "message.dispatch" && !followup;
+    const settings = yield* serverSettings.getSettings.pipe(mapDispatchError(command));
+    const team = yield* captainTeam(
+      settings,
+      followup?.parentThreadId ??
+        (command.type === "message.dispatch" ? command.threadId : command.parentThreadId),
+      projectionStore.getThreadShell,
+    ).pipe(mapDispatchError(command));
+    const refuse = (cause: string) =>
+      new OrchestratorDispatchError({
+        commandId: command.commandId,
+        commandType: command.type,
+        cause,
+      });
+    if (
+      scheduled &&
+      (!team ||
+        team.depth ||
+        team.root.activeRunId ||
+        team.root.status === "queued" ||
+        team.root.pendingRuntimeRequest)
+    ) {
+      return yield* refuse("Scheduled swarms require an enabled, idle Captain.");
+    }
+    if (
+      command.type === "delegated_task.request" &&
+      command.captainAssignment &&
+      (!team || team.depth || command.createdBy !== "user")
+    )
+      return yield* refuse("Manual assignments require an enabled Captain.");
+    if (team) {
+      const { profile, root, parent, depth } = team;
+      if (!profile.enabled) return yield* refuse("This Captain is disabled.");
+      if (root.archivedAt || root.deletedAt || parent.archivedAt || parent.deletedAt)
+        return yield* refuse("This Captain team is no longer available.");
+      const worker = command.type === "delegated_task.request" ? command : followup;
+      if (worker) {
+        if (depth > 1) return yield* refuse("A Captain may delegate through one manager level.");
+        if (
+          !profile.swarmPolicy?.crossProvider &&
+          worker.modelSelection.instanceId !== root.modelSelection.instanceId
+        )
+          return yield* refuse("The user must enable other providers for this Captain.");
+        if (
+          isRuntimeModeAbove(worker.runtimeMode, parent.runtimeMode) ||
+          isRuntimeModeAbove(worker.runtimeMode, root.runtimeMode)
+        )
+          return yield* refuse("Worker permissions cannot exceed the manager or Captain.");
+      }
+      if (command.type === "delegated_task.request") {
+        if (
+          command.captainAssignment &&
+          ((parent.activeRunId ?? parent.latestRunId) !== command.parentRunId ||
+            !modelSelectionsEqual(parent.modelSelection, command.modelSelection) ||
+            parent.runtimeMode !== command.runtimeMode ||
+            parent.interactionMode !== command.interactionMode)
+        )
+          return yield* refuse(
+            "The Captain changed. Review the current turn and settings before assigning work.",
+          );
+        const isolation = command.workspaceStrategy?.type ?? "shared";
+        if (isolation !== profile.isolation)
+          return yield* refuse(`Captain workers require isolation "${profile.isolation}".`);
+      }
+      const since = DateTime.formatIso(DateTime.startOf(yield* DateTime.now, "day"));
+      const usage = yield* projectionStore
+        .captainUsage(root.id, parent.id, since, !!profile.swarmPolicy?.dailyTokens)
+        .pipe(mapDispatchError(command));
+      const policy = profile.swarmPolicy;
+      const host =
+        (policy?.reserveCores || policy?.reserveMemoryMiB) && Option.isSome(hostResources)
+          ? yield* hostResources.value.read
+          : undefined;
+      const reason = captainResourceProblem(profile, usage, depth > 0, scheduled, host);
+      if (reason) return yield* refuse(reason);
+    }
+  });
+
   const recordSubagentFollowup = Effect.fnUntraced(function* (
     command: Extract<OrchestrationV2Command, { readonly type: "message.dispatch" }>,
     events: Ref.Ref<Array<OrchestrationV2DomainEvent>>,
@@ -11765,6 +11856,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     }
     const owner = followUpOwnerRun(parent.runs);
     if (owner === null || owner.rootNodeId === null) return;
+    yield* checkCaptainAdmission(command, {
+      parentThreadId,
+      modelSelection: run.modelSelection,
+      runtimeMode: child.runtimeMode,
+    }).pipe(Effect.mapError((error) => (typeof error.cause === "string" ? error.cause : error)));
     const ownerRecords = yield* projectionStore
       .getRunProviderRecords(parentThreadId, owner.id, owner.rootNodeId)
       .pipe(mapDispatchError(command));
@@ -19177,6 +19273,26 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         .getThreadShell(threadId)
         .pipe(Effect.mapError((cause) => new OrchestratorProjectionError({ threadId, cause })));
       if (shell !== null) yield* refuseAboveDispatchModeLimit(command, threadId, shell);
+      if (
+        shell &&
+        "modelSelection" in command &&
+        command.modelSelection &&
+        command.type !== "delegated_task.request" &&
+        command.modelSelection.instanceId !== shell.modelSelection.instanceId
+      ) {
+        const settings = yield* serverSettings.getSettings.pipe(mapDispatchError(command));
+        const team = yield* captainTeam(settings, threadId, projectionStore.getThreadShell).pipe(
+          mapDispatchError(command),
+        );
+        if (team && (team.depth === 0 || !team.profile.swarmPolicy?.crossProvider)) {
+          return yield* new OrchestratorDispatchError({
+            commandId: command.commandId,
+            commandType: command.type,
+            cause:
+              "Only the user can change the Captain provider or allow other providers for its workers.",
+          });
+        }
+      }
     }
 
     // The run-end release can lag behind a new send; start the queue first so the send waits behind it.
@@ -19205,76 +19321,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       command.type === "delegated_task.request" ||
       (command.type === "message.dispatch" && scheduledCaptain)
     ) {
-      const settings = yield* serverSettings.getSettings.pipe(mapDispatchError(command));
-      const team = yield* captainTeam(
-        settings,
-        command.type === "message.dispatch" ? command.threadId : command.parentThreadId,
-        projectionStore.getThreadShell,
-      ).pipe(mapDispatchError(command));
-      const refuse = (cause: string) =>
-        new OrchestratorDispatchError({
-          commandId: command.commandId,
-          commandType: command.type,
-          cause,
-        });
-      if (
-        command.type === "message.dispatch" &&
-        (!team ||
-          team.depth ||
-          team.root.activeRunId ||
-          team.root.status === "queued" ||
-          team.root.pendingRuntimeRequest)
-      ) {
-        return yield* refuse("Scheduled swarms require an enabled, idle Captain.");
-      }
-      if (
-        command.type === "delegated_task.request" &&
-        command.captainAssignment &&
-        (!team || team.depth || command.createdBy !== "user")
-      )
-        return yield* refuse("Manual assignments require an enabled Captain.");
-      if (team) {
-        const { profile, root, parent, depth } = team;
-        if (root.archivedAt || root.deletedAt || parent.archivedAt || parent.deletedAt)
-          return yield* refuse("This Captain team is no longer available.");
-        if (command.type === "delegated_task.request") {
-          if (depth > 1) return yield* refuse("A Captain may delegate through one manager level.");
-          if (
-            !profile.swarmPolicy?.crossProvider &&
-            command.modelSelection.instanceId !== root.modelSelection.instanceId
-          )
-            return yield* refuse("The user must enable other providers for this Captain.");
-          if (
-            isRuntimeModeAbove(command.runtimeMode, parent.runtimeMode) ||
-            isRuntimeModeAbove(command.runtimeMode, root.runtimeMode)
-          )
-            return yield* refuse("Worker permissions cannot exceed the manager or Captain.");
-          if (
-            command.captainAssignment &&
-            ((parent.activeRunId ?? parent.latestRunId) !== command.parentRunId ||
-              !modelSelectionsEqual(parent.modelSelection, command.modelSelection) ||
-              parent.runtimeMode !== command.runtimeMode ||
-              parent.interactionMode !== command.interactionMode)
-          )
-            return yield* refuse(
-              "The Captain changed. Review the current turn and settings before assigning work.",
-            );
-          const isolation = command.workspaceStrategy?.type ?? "shared";
-          if (isolation !== profile.isolation)
-            return yield* refuse(`Captain workers require isolation "${profile.isolation}".`);
-        }
-        const since = DateTime.formatIso(DateTime.startOf(yield* DateTime.now, "day"));
-        const usage = yield* projectionStore
-          .captainUsage(root.id, parent.id, since, !!profile.swarmPolicy?.dailyTokens)
-          .pipe(mapDispatchError(command));
-        const reason = captainResourceProblem(
-          profile,
-          usage,
-          depth > 0,
-          command.type === "message.dispatch",
-        );
-        if (reason) return yield* refuse(reason);
-      }
+      yield* checkCaptainAdmission(command);
     }
 
     const plan = yield* dispatchOnce(command, cascadeIds, pendingRestartStop).pipe(
@@ -19586,9 +19633,18 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
   const withSubagentParentLock = <A, E, R>(threadId: ThreadId, dispatch: Effect.Effect<A, E, R>) =>
     appOwnedSubagentParentThreadId(threadId).pipe(
       Effect.mapError((cause) => new OrchestratorProjectionError({ threadId, cause })),
-      Effect.flatMap((parentThreadId) =>
-        parentThreadId === undefined ? dispatch : threadDispatch.withLock(parentThreadId, dispatch),
-      ),
+      Effect.flatMap((parentThreadId) => {
+        if (parentThreadId === undefined) return dispatch;
+        const locked = threadDispatch.withLock(parentThreadId, dispatch);
+        return appOwnedSubagentParentThreadId(parentThreadId).pipe(
+          Effect.mapError((cause) => new OrchestratorProjectionError({ threadId, cause })),
+          Effect.flatMap((root) =>
+            root === undefined || root === threadId || root === parentThreadId
+              ? locked
+              : threadDispatch.withLock(root, locked),
+          ),
+        );
+      }),
     );
 
   // dispatchCommandWithReceipt owns the dispatch span; this wrapper selects the thread locks.

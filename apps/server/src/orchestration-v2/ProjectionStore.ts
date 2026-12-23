@@ -9389,8 +9389,11 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
         (SELECT count(*) FROM jobs WHERE started_at >= ${since}) +
         (SELECT count(*) FROM orchestration_v2_projection_messages WHERE thread_id = ${root}
           AND created_at >= ${since} AND json_extract(payload_json, '$.scheduledTaskId') LIKE 'captain-swarm:%') AS starts,
-        COALESCE(SUM(json_extract(counters,'$.inputTokens') + json_extract(counters,'$.outputTokens')),0) AS tokens,
-        count(*) FILTER (WHERE json_extract(counters,'$.usageStatus') IS NOT 'complete' OR json_extract(counters,'$.hasSubagents') = 1) AS unknown
+        COALESCE(SUM(COALESCE(json_extract(counters,'$.inputTokens'),0) + COALESCE(json_extract(counters,'$.outputTokens'),0)
+          + COALESCE(json_extract(counters,'$.otherUsage.inputTokens'),0)
+          + COALESCE(json_extract(counters,'$.otherUsage.outputTokens'),0)),0) AS tokens,
+        count(*) FILTER (WHERE json_extract(counters,'$.usageStatus') IS NOT 'complete'
+          OR (json_extract(counters,'$.hasSubagents') = 1 AND json_extract(counters,'$.otherUsage') IS NULL)) AS unknown
         FROM usage`.pipe(
         Effect.map((rows) => rows[0]!),
         Effect.mapError(controlReadError(root)),

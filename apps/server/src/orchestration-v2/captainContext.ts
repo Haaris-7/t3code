@@ -26,17 +26,22 @@ export const captainTeam = Effect.fn("Captain.team")(function* <E>(
   if (!settings.captains.length) return;
   const parent = yield* load(parentId);
   let current = parent;
+  let team;
   let depth = 0;
   const seen = new Set<ThreadId>();
   while (current && parent && !seen.has(current.id)) {
     seen.add(current.id);
-    const profile = activeCaptain(settings, current.id);
-    if (profile) return { profile, root: current, parent, depth };
+    const currentId = current.id;
+    const profile = settings.captains.find(
+      (item) => item.threadId === currentId && (item.enabled || depth > 0),
+    );
+    if (profile) team = { profile, root: current, parent, depth };
     if (current.lineage.relationshipToParent !== "subagent" || !current.lineage.parentThreadId)
-      return;
+      break;
     current = yield* load(current.lineage.parentThreadId);
     depth++;
   }
+  return team;
 });
 
 export const CAPTAIN_ACTIVE_WORKER_STATUSES = ["pending", "running", "waiting"] as const;
@@ -56,6 +61,7 @@ export function captainResourceProblem(
   usage: { active: number; managerActive: number; starts: number; tokens: number; unknown: number },
   manager: boolean,
   scheduled: boolean,
+  host?: { availableMemoryBytes: number; cpuCount: number },
 ) {
   const policy = profile.swarmPolicy;
   if (scheduled && !policy) return "Set a daily budget before scheduling a swarm.";
@@ -69,9 +75,16 @@ export function captainResourceProblem(
     return "Incomplete provider usage. New launches are paused under the token budget.";
   if (policy.dailyTokens && usage.tokens >= policy.dailyTokens)
     return "Daily swarm token budget exhausted.";
-  if (policy.reserveCores && usage.active + policy.reserveCores >= NodeOS.availableParallelism())
+  if (
+    policy.reserveCores &&
+    usage.active + policy.reserveCores >=
+      Math.min(host?.cpuCount ?? Infinity, NodeOS.availableParallelism())
+  )
     return "No worker slots remain after reserving CPU capacity.";
-  if (NodeOS.freemem() / 1048576 < policy.reserveMemoryMiB)
+  if (
+    policy.reserveMemoryMiB &&
+    (host?.availableMemoryBytes ?? NodeOS.freemem()) / 1048576 < policy.reserveMemoryMiB
+  )
     return "Free memory is below the swarm reserve.";
 }
 

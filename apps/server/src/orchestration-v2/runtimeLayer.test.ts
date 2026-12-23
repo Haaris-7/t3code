@@ -88,6 +88,7 @@ import * as VcsDriverRegistry from "../vcs/VcsDriverRegistry.ts";
 import * as VcsProcess from "../vcs/VcsProcess.ts";
 import * as WorkspacePaths from "../workspace/WorkspacePaths.ts";
 import * as LegacyV1ThreadImporter from "./legacy/LegacyV1ThreadImporter.ts";
+import { DispatchModeLimit } from "./DispatchModeLimit.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import { ROLLBACK_FAILED_MESSAGE } from "./CheckpointRollbackService.ts";
 import * as EffectWorker from "./EffectWorker.ts";
@@ -2259,6 +2260,11 @@ it.layer(layerTest)("OrchestrationV2LayerLive", (it) => {
       });
       const worker = (yield* orchestrator.getThreadProjection(winner)).subagents[0]!.childThreadId!;
       assert.isTrue(Exit.isFailure(yield* Effect.exit(spawn(worker))));
+      yield* settings.updateSettings({
+        setCaptain: { ...profile, enabled: false, maxWorkers: 6, swarmPolicy: teamPolicy },
+      });
+      const disabled = yield* Effect.flip(spawn(managers[results.findIndex(Exit.isFailure)]!));
+      assert.include(String("cause" in disabled && disabled.cause), "disabled");
     }),
   );
 
@@ -2278,6 +2284,40 @@ it.layer(layerTest)("OrchestrationV2LayerLive", (it) => {
         yield* delegate("one");
         const result = yield* Effect.flip(delegate("two"));
         assert.include(String("cause" in result && result.cause), "Daily swarm launch budget");
+        const childId = (yield* orchestrator.getThreadProjection(threadId)).subagents[0]!
+          .childThreadId!;
+        const run = (yield* orchestrator.getThreadProjection(childId)).runs[0]!;
+        const now = yield* DateTime.now;
+        yield* (yield* EventSink.EventSinkV2).write({
+          commandId: CommandId.make("command:runtime-reconcile:budget"),
+          events: [
+            {
+              id: EventId.make("finish-budget-worker"),
+              type: "run.updated",
+              threadId: childId,
+              runId: run.id,
+              occurredAt: now,
+              payload: { ...run, status: "completed", startedAt: now, completedAt: now },
+            },
+          ],
+        });
+        yield* orchestrator.recoverDelegatedTasks;
+        const followup = yield* Effect.flip(
+          orchestrator.dispatch({
+            type: "message.dispatch",
+            threadId: childId,
+            commandId: CommandId.make("followup-budget"),
+            messageId: MessageId.make("followup-budget"),
+            text: "Run another check",
+            attachments: [],
+            senderThreadId: threadId,
+            creationSource: "mcp",
+            createdBy: "agent",
+            dispatchMode: { type: "start_immediately" },
+          }),
+        );
+        assert.include(String("cause" in followup && followup.cause), "Daily swarm launch budget");
+        assert.lengthOf((yield* orchestrator.getThreadProjection(childId)).runs, 1);
         assert.lengthOf((yield* orchestrator.getThreadProjection(threadId)).subagents, 1);
       }),
   );
@@ -2302,6 +2342,21 @@ it.layer(layerTest)("OrchestrationV2LayerLive", (it) => {
         runtimeMode: "approval-required",
         interactionMode: "default",
       });
+      const switched = yield* orchestrator
+        .dispatch({
+          type: "provider.switch",
+          threadId,
+          commandId: CommandId.make("agent-provider-switch"),
+          modelSelection: { ...modelSelection, instanceId: alternateInstanceId },
+        })
+        .pipe(
+          Effect.provideService(DispatchModeLimit, {
+            runtimeMode: "full-access",
+            interactionMode: "default",
+          }),
+          Effect.flip,
+        );
+      assert.include(String("cause" in switched && switched.cause), "Only the user");
       const refused = yield* Effect.flip(review);
       assert.include(String("cause" in refused && refused.cause), "enable other providers");
       yield* settings.updateSettings({

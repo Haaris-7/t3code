@@ -3388,7 +3388,19 @@ const make = Effect.gen(function* () {
               const { subagents } = yield* loadThreadRecords(scope.thread.threadId, ["subagents"], {
                 subagentStatuses: CAPTAIN_ACTIVE_WORKER_STATUSES,
               });
-              const workerLimitProblem = captainWorkerLimitProblem(captain, subagents);
+              const workers = [...subagents];
+              const managerIds = new Set(
+                subagents.flatMap((task) =>
+                  task.origin === "app_owned" && task.childThreadId ? [task.childThreadId] : [],
+                ),
+              );
+              for (const managerId of managerIds) {
+                const nested = yield* loadThreadRecords(managerId, ["subagents"], {
+                  subagentStatuses: CAPTAIN_ACTIVE_WORKER_STATUSES,
+                });
+                workers.push(...nested.subagents);
+              }
+              const workerLimitProblem = captainWorkerLimitProblem(captain, workers);
               if (workerLimitProblem !== undefined) {
                 return yield* failure("invalid_request", workerLimitProblem);
               }
