@@ -14,7 +14,7 @@ import { isSlashCommand } from "@t3tools/shared/composerTrigger";
 import * as Effect from "effect/Effect";
 import type { ServerSettingsService } from "../serverSettings.ts";
 
-export function activeCaptain(settings: Pick<ServerSettings, "captains">, threadId: ThreadId) {
+function activeCaptain(settings: Pick<ServerSettings, "captains">, threadId: ThreadId) {
   return settings.captains.find((profile) => profile.threadId === threadId && profile.enabled);
 }
 
