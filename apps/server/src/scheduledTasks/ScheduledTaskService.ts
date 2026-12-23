@@ -1,4 +1,5 @@
 import {
+  CAPTAIN_SWARM_SCHEDULE_PREFIX,
   CommandId,
   MessageId,
   PROVIDER_SEND_TURN_MAX_INPUT_CHARS,
@@ -1402,6 +1403,25 @@ export const layer = Layer.effect(
           trigger === "scheduled" && active.schedule.type !== "once" && active.threadId !== null;
         if (checksQueuedRun && active.threadId !== null) {
           const threadId = ThreadId.make(active.threadId);
+          if (active.id.startsWith(CAPTAIN_SWARM_SCHEDULE_PREFIX)) {
+            const shell = yield* threadManagement
+              .getThreadShell(threadId)
+              .pipe(
+                Effect.mapError((cause) =>
+                  taskError("Could not check the Captain team.", { taskId: active.id, cause }),
+                ),
+              );
+            if (
+              shell &&
+              (shell.activeRunId ||
+                shell.runningSubagentCount ||
+                shell.status === "queued" ||
+                shell.pendingRuntimeRequest)
+            ) {
+              yield* rescheduleMissedRun(active, startedAt, "Captain team is busy");
+              return { task: active, threadId: null, dispatchFailed: false };
+            }
+          }
           // A promoted message has left the queue. Check delivery first so a declined steer
           // that moves back to the queue is covered by the lookup below.
           if (
