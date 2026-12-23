@@ -30,13 +30,6 @@ import {
   DialogTitle,
 } from "../components/ui/dialog";
 import { Input } from "../components/ui/input";
-import {
-  Select,
-  SelectItem,
-  SelectPopup,
-  SelectTrigger,
-  SelectValue,
-} from "../components/ui/select";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../components/ui/tooltip";
 import { requestConfirmDialog } from "../confirmDialog";
 import { toastManager } from "../components/ui/toast";
@@ -336,15 +329,21 @@ interface WorkerTurn {
   runId: RunId;
 }
 
-function workerTurn(row: CrewRow): WorkerTurn | null {
+function workerTurn(row: CrewRow, nested: boolean): WorkerTurn | null {
   if (
     !row.shell?.activeRunId ||
     row.shell.latestRunStopRequested ||
     row.remote ||
-    row.agent?.origin !== "app_owned" ||
-    row.agent.childThreadId !== row.shell.id ||
-    row.shell.lineage.parentThreadId !== row.agent.threadId ||
-    (row.agent.status !== "running" && row.agent.status !== "waiting")
+    (!(
+      nested &&
+      row.shell.forkedFrom?.type === "node" &&
+      row.shell.lineage.relationshipToParent === "subagent" &&
+      !row.agent
+    ) &&
+      (row.agent?.origin !== "app_owned" ||
+        row.agent.childThreadId !== row.shell.id ||
+        row.shell.lineage.parentThreadId !== row.agent.threadId ||
+        (row.agent.status !== "running" && row.agent.status !== "waiting")))
   )
     return null;
   return { title: row.shell.title, threadId: row.shell.id, runId: row.shell.activeRunId };
@@ -424,6 +423,7 @@ function CrewDigest({ rows }: { rows: readonly CrewRow[] }) {
 }
 
 function CrewMember({
+  manager,
   row,
   onStop,
   stopping,
@@ -431,6 +431,7 @@ function CrewMember({
   onOpenChange,
 }: {
   row: CrewRow;
+  manager: string | undefined;
   onStop: (() => void) | undefined;
   stopping: boolean;
   open: boolean;
@@ -465,6 +466,11 @@ function CrewMember({
                 className="line-clamp-2 text-sm font-semibold wrap-anywhere @md/crew:block @md/crew:truncate"
                 dir={textDirection(title)}
               >
+                {manager && (
+                  <span className="me-1.5 text-xs font-normal text-muted-foreground">
+                    {manager} →
+                  </span>
+                )}
                 {title}
               </span>
               <span
@@ -555,6 +561,12 @@ export function CaptainCrew({
   const [expandedKey, setExpandedKey] = useState<string | null>(null);
   const rows = buildCrewRows(environmentId, crew, subagents);
   if (rows.length === 0) return null;
+  const byId = new Map(crew.map((shell) => [shell.id, shell]));
+  function managerOf(row: CrewRow) {
+    const parentId = row.shell?.lineage.parentThreadId;
+    return parentId ? byId.get(parentId) : undefined;
+  }
+  const turnFor = (row: CrewRow) => workerTurn(row, !!managerOf(row));
   const query = search.trim().toLocaleLowerCase();
   const found = query
     ? rows.filter((row) =>
@@ -563,6 +575,7 @@ export function CaptainCrew({
           row.remote?.label,
           row.shell?.branch,
           row.model,
+          managerOf(row)?.title,
           row.agent?.prompt?.slice(0, 1024),
         ].some((field) => field?.toLocaleLowerCase().includes(query)),
       )
@@ -572,7 +585,7 @@ export function CaptainCrew({
   const visiblePage = Math.min(page, lastPage);
   const start = visiblePage * PAGE_SIZE;
   const shown = matches.slice(start, start + PAGE_SIZE);
-  const targets = canOperate ? matches.map(workerTurn).filter((turn) => turn !== null) : [];
+  const targets = canOperate ? matches.map(turnFor).filter((turn) => turn !== null) : [];
   async function stop(turns: WorkerTurn[]) {
     if (!canOperate || stopping || !turns.length) return;
     const message = gt`Stop these worker turns? Queued messages can still run.`;
@@ -599,6 +612,19 @@ export function CaptainCrew({
     attention: gt`Needs attention`,
     finished: gt`Finished`,
   };
+  const buckets = crewFilters.map((key) => ({
+    key,
+    count: key === "all" ? found.length : found.filter((row) => row.group === key).length,
+    color:
+      key === "active" ? "bg-info" : key === "attention" ? "bg-warning" : "bg-muted-foreground/60",
+  }));
+  const latest = found.reduce<CrewRow["timestamp"]>(
+    (current, row) =>
+      row.timestamp && (!current || DateTime.isGreaterThan(row.timestamp, current))
+        ? row.timestamp
+        : current,
+    undefined,
+  );
   return (
     <section className="@container/crew min-w-0" aria-labelledby={headingId}>
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b pb-2">
@@ -642,35 +668,59 @@ export function CaptainCrew({
                 }}
               />
             </div>
-            <Select
-              value={filter}
-              onValueChange={(value) => {
-                if (value !== null) {
-                  setFilter(value);
-                  setPage(0);
-                }
-              }}
-            >
-              <SelectTrigger variant="ghost" size="sm" aria-label={gt`Filter workers by status`}>
-                <SelectValue>{filters[filter]}</SelectValue>
-              </SelectTrigger>
-              <SelectPopup align="end">
-                {crewFilters.map((key) => (
-                  <SelectItem key={key} value={key}>
-                    {filters[key]}
-                    <span className="ms-auto text-xs tabular-nums text-muted-foreground">
-                      {(key === "all"
-                        ? found.length
-                        : found.filter((row) => row.group === key).length
-                      ).toLocaleString()}
-                    </span>
-                  </SelectItem>
-                ))}
-              </SelectPopup>
-            </Select>
           </div>
         )}
       </div>
+      {(rows.length > 1 || filter !== "all") && (
+        <div className="space-y-2 border-b py-3">
+          <div className="flex flex-wrap items-center justify-between gap-1">
+            <span className="text-sm font-medium">
+              <T>Team activity</T>
+            </span>
+            {latest && (
+              <span className="text-xs text-muted-foreground">
+                <T>Updated</T> <RelativeTime timestamp={DateTime.formatIso(latest)} />
+              </span>
+            )}
+          </div>
+          <div aria-hidden className="flex h-1.5 overflow-hidden rounded-full bg-muted">
+            {buckets.map(
+              ({ key, color, count }) =>
+                key !== "all" &&
+                count > 0 && (
+                  <span
+                    key={key}
+                    className={color}
+                    style={{ width: (100 * count) / found.length + "%" }}
+                  />
+                ),
+            )}
+          </div>
+          <div
+            role="group"
+            aria-label={gt`Filter workers by status`}
+            className="flex flex-wrap items-center gap-1"
+          >
+            {buckets.map(({ key, color, count }) => (
+              <Button
+                key={key}
+                variant={key === filter ? "outline" : "ghost-muted"}
+                size="compact"
+                aria-pressed={filter === key}
+                onClick={() => {
+                  setFilter(key);
+                  setPage(0);
+                }}
+              >
+                {key !== "all" && (
+                  <span className={cn("size-1.5 rounded-full", color)} aria-hidden />
+                )}
+                {filters[key]} <span className="tabular-nums">{count.toLocaleString()}</span>
+              </Button>
+            ))}
+          </div>
+        </div>
+      )}
       {shown.length === 0 ? (
         <div className="flex flex-wrap items-center justify-between gap-x-2 py-3">
           <p className="text-sm text-muted-foreground" role="status">
@@ -691,9 +741,10 @@ export function CaptainCrew({
       ) : (
         <ul className="divide-y divide-border/70">
           {shown.map((row) => {
-            const turn = canOperate ? workerTurn(row) : null;
+            const turn = canOperate ? turnFor(row) : null;
             return (
               <CrewMember
+                manager={managerOf(row)?.title}
                 onStop={turn ? () => void stop([turn]) : undefined}
                 stopping={stopping}
                 key={row.key}
