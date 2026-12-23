@@ -217,10 +217,9 @@ export function useCaptainActions() {
   const m = useMessages();
   const readSettings = useAtomCommand(getSettings, { reportFailure: false });
   const updateSettings = useAtomCommand(serverEnvironment.updateSettings, { reportFailure: false });
-  const createThread = useOrchestrationCommand(threadEnvironment.create, { reportFailure: false });
   const deleteThread = useOrchestrationCommand(threadEnvironment.delete, { reportFailure: false });
   const startTurn = useOrchestrationCommand(threadEnvironment.startTurn, { reportFailure: false });
-  const dispatchTurn = useOrchestrationCommand(orchestrationEnvironment.v2.dispatchCommand, {
+  const dispatchCommand = useOrchestrationCommand(orchestrationEnvironment.v2.dispatchCommand, {
     reportFailure: false,
   });
   function requireProfileWriteAccess(environmentId: EnvironmentId, threadId: ThreadId) {
@@ -294,7 +293,7 @@ export function useCaptainActions() {
               dispatchMode: "queue",
             },
           })
-        : await dispatchTurn({
+        : await dispatchCommand({
             environmentId,
             input: {
               type: "message.dispatch",
@@ -345,7 +344,7 @@ export function useCaptainActions() {
   }
 
   async function interrupt(environmentId: EnvironmentId, threadId: ThreadId, runId: RunId) {
-    const result = await dispatchTurn({
+    const result = await dispatchCommand({
       environmentId,
       input: { type: "run.interrupt", commandId: CommandId.make(randomUUID()), threadId, runId },
     });
@@ -372,9 +371,13 @@ export function useCaptainActions() {
       const title = captain.name.trim();
       if (title.length === 0) throw new Error(m(msg("Enter a name for the Captain.")));
 
-      const created = await createThread({
+      const created = await dispatchCommand({
         environmentId,
         input: {
+          type: "thread.create",
+          commandId: CommandId.make(randomUUID()),
+          createdBy: "user",
+          creationSource: "web",
           threadId,
           projectId,
           title,
@@ -456,7 +459,7 @@ export function useCaptainActions() {
       commandId: CommandId,
       task: string,
     ) {
-      const result = await dispatchTurn({
+      const result = await dispatchCommand({
         environmentId,
         input: {
           type: "delegated_task.request",
