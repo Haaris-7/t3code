@@ -1,7 +1,11 @@
+import { swarmBrief } from "./CaptainSwarm";
+import { Menu, MenuTrigger, MenuPopup, MenuItem } from "../components/ui/menu";
 import { useAtomValue } from "@effect/atom-react";
 import { Link } from "@tanstack/react-router";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import {
+  CAPTAIN_SWARM_SCHEDULE_PREFIX,
+  type CaptainSwarmRecipe,
   reportedScheduledRunStatus,
   ScheduledTaskId,
   type CaptainProfile,
@@ -67,6 +71,7 @@ const RUN_STATUS = {
 } as const;
 
 interface ScheduleEditorTarget {
+  readonly recipe?: CaptainSwarmRecipe;
   readonly id: ScheduledTaskId;
   readonly task?: ScheduledTask;
   readonly draft?: string | null;
@@ -162,11 +167,48 @@ export function CaptainSchedules({
           )}
         </div>
       )}
-      {!profile.enabled && tasks.some((task) => task.enabled) && (
-        <p className="text-xs text-warning-foreground">
-          <T>Active schedules still send messages while the Captain role is off.</T>
-        </p>
+      {canWrite && !!profile.swarmRecipes?.length && (
+        <div className="mt-1">
+          <Menu>
+            <MenuTrigger
+              render={
+                <Button size="sm-multiline" variant="ghost" disabled={!profile.swarmPolicy} />
+              }
+            >
+              <CalendarClockIcon />
+              <T>Schedule swarm</T>
+            </MenuTrigger>
+            <MenuPopup>
+              {profile.swarmRecipes.map((recipe) => (
+                <MenuItem
+                  key={recipe.name}
+                  onClick={() =>
+                    setEditor({
+                      id: ScheduledTaskId.make(CAPTAIN_SWARM_SCHEDULE_PREFIX + randomUUID()),
+                      recipe,
+                    })
+                  }
+                >
+                  {recipe.name}
+                </MenuItem>
+              ))}
+            </MenuPopup>
+          </Menu>
+          {!profile.swarmPolicy && (
+            <p className="px-2 text-xs text-muted-foreground">
+              <T>Save swarm limits to enable recurring work.</T>
+            </p>
+          )}
+        </div>
       )}
+      {!profile.enabled &&
+        tasks.some(
+          (task) => task.enabled && !task.id.startsWith(CAPTAIN_SWARM_SCHEDULE_PREFIX),
+        ) && (
+          <p className="text-xs text-warning-foreground">
+            <T>Active schedules still send messages while the Captain role is off.</T>
+          </p>
+        )}
       {!connected ? (
         <p role="status" className="text-sm text-muted-foreground">
           <T>Reconnect to manage schedules.</T>
@@ -419,10 +461,12 @@ function CaptainScheduleEditor({
   const promptField = useRef<HTMLTextAreaElement>(null);
   const timeId = useId();
   const zoneId = useId();
-  const initialTitle = target.task?.title ?? gt`Crew check-in`;
+  const swarm = target.id.startsWith(CAPTAIN_SWARM_SCHEDULE_PREFIX);
+  const initialTitle = target.task?.title ?? target.recipe?.name ?? gt`Crew check-in`;
   const [title, setTitle] = useState(initialTitle);
   const initialPrompt =
     target.task?.prompt ??
+    (target.recipe ? swarmBrief(target.recipe) : undefined) ??
     gt`Check the crew's progress and summarize what changed, what needs my attention and what comes next.`;
   const [prompt, setPrompt] = useState(initialPrompt);
   const draft = target.draft;
@@ -496,9 +540,18 @@ function CaptainScheduleEditor({
     >
       <DialogPopup showCloseButton={!saving}>
         <DialogHeader>
-          <DialogTitle>{target.task ? gt`Edit check-in` : gt`Schedule a check-in`}</DialogTitle>
+          <DialogTitle>
+            {swarm ? gt`Schedule swarm` : target.task ? gt`Edit check-in` : gt`Schedule a check-in`}
+          </DialogTitle>
           <DialogDescription>
-            <T>Send a recurring message to this Captain’s thread.</T>
+            {swarm ? (
+              <T>
+                Each run sends this copy to the Captain. Busy teams skip the run. Changes to the
+                saved setup won’t affect this schedule.
+              </T>
+            ) : (
+              <T>Send a recurring message to this Captain’s thread.</T>
+            )}
           </DialogDescription>
         </DialogHeader>
         <DialogPanel>

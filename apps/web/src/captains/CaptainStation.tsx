@@ -1,4 +1,4 @@
-import { CaptainSwarm } from "./CaptainSwarm";
+import { CaptainLimits, CaptainSwarm } from "./CaptainSwarm";
 import { CaptainSchedules } from "./CaptainSchedules";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
@@ -400,14 +400,6 @@ export function CaptainStation({
                   variant="outline"
                   disabled={busy}
                   onClick={() => {
-                    if (!captain.latestRunId && !captain.activeRunId && composer.current) {
-                      composer.current.focus();
-                      toastManager.add({
-                        type: "info",
-                        title: gt`Send a goal to the Captain first, then start a swarm.`,
-                      });
-                      return;
-                    }
                     setSwarmDraft("");
                   }}
                 >
@@ -558,6 +550,9 @@ export function CaptainStation({
               </div>
             </div>
           </section>
+          {canEdit && (
+            <CaptainLimits key={profile.threadId} environmentId={environmentId} profile={profile} />
+          )}
           {canEdit && !profile.memory ? (
             <div className="py-2">
               <Button variant="ghost" size="sm-multiline" onClick={() => setMemoryAddition("")}>
@@ -598,6 +593,11 @@ export function CaptainStation({
       </div>
       {swarmDraft !== null && captain && (
         <CaptainSwarm
+          canEdit={canEdit}
+          nestedActive={
+            crew.filter((worker) => worker.lineage.parentThreadId !== threadId && working(worker))
+              .length
+          }
           initialTask={swarmDraft}
           draft={readDraft()}
           environmentId={environmentId}

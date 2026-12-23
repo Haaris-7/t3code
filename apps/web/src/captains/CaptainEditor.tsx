@@ -466,6 +466,8 @@ function CaptainEditorForm({
     }
 
     const draft = {
+      ...(savedProfile?.swarmPolicy && { swarmPolicy: savedProfile.swarmPolicy }),
+      ...(savedProfile?.swarmRecipes && { swarmRecipes: savedProfile.swarmRecipes }),
       avatar,
       name: name.trim(),
       mission: missionOverride === null && savedProfile ? mission : mission.trim(),
