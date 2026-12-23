@@ -764,7 +764,21 @@ export interface OlderSettledThreadsListing {
   readonly counts: ReadonlyArray<OrchestrationV2OlderSettledCount>;
 }
 
+interface CaptainUsage {
+  active: number;
+  managerActive: number;
+  starts: number;
+  tokens: number;
+  unknown: number;
+}
+
 export interface ProjectionStoreV2Shape {
+  readonly captainUsage: (
+    root: ThreadId,
+    parent: ThreadId,
+    since: string,
+    meterTokens: boolean,
+  ) => Effect.Effect<CaptainUsage, ProjectionStoreV2Error>;
   readonly searchThreadStream: (
     input: OrchestrationV2SearchThreadInput,
   ) => Stream.Stream<OrchestrationV2SearchThreadResult, ProjectionStoreV2Error>;
@@ -9348,6 +9362,40 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
         Effect.map((rows) => rows[0]?.count ?? 0),
         Effect.mapError(controlReadError(threadId)),
       );
+    const captainUsage: ProjectionStoreV2Shape["captainUsage"] = (
+      root,
+      parent,
+      since,
+      meterTokens,
+    ) =>
+      sql<CaptainUsage>`WITH RECURSIVE team(id) AS (
+        SELECT ${root}
+        UNION
+        SELECT s.child_thread_id FROM orchestration_v2_projection_subagents s
+        JOIN team ON s.thread_id = team.id
+        WHERE s.origin = 'app_owned' AND s.child_thread_id IS NOT NULL
+      ), jobs AS (
+        SELECT thread_id, status, started_at FROM orchestration_v2_projection_subagents
+        WHERE thread_id IN (SELECT id FROM team) AND origin = 'app_owned'
+      ), live AS (SELECT thread_id FROM jobs WHERE status IN ('running', 'waiting', 'pending')),
+      usage AS (
+        SELECT json_extract(payload_json, '$.turnTokenUsage') AS counters
+        FROM orchestration_v2_projection_provider_turns
+        WHERE ${meterTokens ? 1 : 0} AND thread_id IN (SELECT id FROM team)
+        AND completed_at >= ${since}
+      )
+      SELECT (SELECT count(*) FROM live) AS active,
+        (SELECT count(*) FROM live WHERE thread_id = ${parent}) AS managerActive,
+        (SELECT count(*) FROM jobs WHERE started_at >= ${since}) +
+        (SELECT count(*) FROM orchestration_v2_projection_messages WHERE thread_id = ${root}
+          AND created_at >= ${since} AND json_extract(payload_json, '$.scheduledTaskId') LIKE 'captain-swarm:%') AS starts,
+        COALESCE(SUM(json_extract(counters,'$.inputTokens') + json_extract(counters,'$.outputTokens')),0) AS tokens,
+        count(*) FILTER (WHERE json_extract(counters,'$.usageStatus') IS NOT 'complete' OR json_extract(counters,'$.hasSubagents') = 1) AS unknown
+        FROM usage`.pipe(
+        Effect.map((rows) => rows[0]!),
+        Effect.mapError(controlReadError(root)),
+      );
+
     const listAppOwnedChildThreadIds: ProjectionStoreV2Shape["listAppOwnedChildThreadIds"] = (
       threadId,
     ) =>
@@ -13938,6 +13986,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       getTranscriptByteFloor: readOnReader(getTranscriptByteFloor),
       getSubagentCount: readOnReader(getSubagentCount),
       getRunCount: readOnReader(getRunCount),
+      captainUsage: readOnReader(captainUsage),
       listAppOwnedChildThreadIds: readOnReader(listAppOwnedChildThreadIds),
       findAppOwnedTaskThreadId: readOnReader(findAppOwnedTaskThreadId),
       listLiveNestedThreads: readOnReader(listLiveNestedThreads),

@@ -2209,6 +2209,167 @@ it.layer(layerTest)("OrchestrationV2LayerLive", (it) => {
     return { orchestrator, settings, parentRun, delegate };
   });
 
+  const teamPolicy = {
+    managerSlots: 2,
+    dailyStarts: 10,
+    dailyTokens: 0,
+    crossProvider: false,
+    reserveMemoryMiB: 0,
+    reserveCores: 0,
+  };
+  it.effect("serializes two Captain managers competing for one remaining worker slot", () =>
+    Effect.gen(function* () {
+      const threadId = ThreadId.make("captain-team");
+      const { orchestrator, settings, delegate } = yield* startCaptain(threadId);
+      const profile = (yield* settings.getSettings).captains.find(
+        (item) => item.threadId === threadId,
+      )!;
+      yield* settings.updateSettings({
+        setCaptain: { ...profile, maxWorkers: 3, swarmPolicy: teamPolicy },
+      });
+      yield* delegate("client");
+      yield* delegate("server");
+      const managers = (yield* orchestrator.getThreadProjection(threadId)).subagents.map(
+        (t) => t.childThreadId!,
+      );
+      const spawn = Effect.fnUntraced(function* (parentThreadId: ThreadId) {
+        const run = (yield* orchestrator.getThreadProjection(parentThreadId)).runs[0]!;
+        return yield* orchestrator.dispatch({
+          type: "delegated_task.request",
+          commandId: CommandId.make("assign:" + parentThreadId),
+          parentThreadId,
+          parentRunId: run.id,
+          parentNodeId: run.rootNodeId!,
+          modelSelection,
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          task: "Run checks",
+          createdBy: "agent",
+          creationSource: "mcp",
+        });
+      });
+      const results = yield* Effect.forEach(managers, (id) => Effect.exit(spawn(id)), {
+        concurrency: "unbounded",
+      });
+      assert.lengthOf(results.filter(Exit.isSuccess), 1);
+      const winner = managers[results.findIndex(Exit.isSuccess)]!;
+      yield* spawn(winner);
+      yield* settings.updateSettings({
+        setCaptain: { ...profile, maxWorkers: 6, swarmPolicy: teamPolicy },
+      });
+      const worker = (yield* orchestrator.getThreadProjection(winner)).subagents[0]!.childThreadId!;
+      assert.isTrue(Exit.isFailure(yield* Effect.exit(spawn(worker))));
+    }),
+  );
+
+  it.effect(
+    "charges Captain starts once across retries and enforces the daily budget independently of slots",
+    () =>
+      Effect.gen(function* () {
+        const threadId = ThreadId.make("captain-budget");
+        const { settings, delegate, orchestrator } = yield* startCaptain(threadId);
+        const profile = (yield* settings.getSettings).captains.find(
+          (item) => item.threadId === threadId,
+        )!;
+        yield* settings.updateSettings({
+          setCaptain: { ...profile, maxWorkers: 4, swarmPolicy: { ...teamPolicy, dailyStarts: 1 } },
+        });
+        yield* delegate("one");
+        yield* delegate("one");
+        const result = yield* Effect.flip(delegate("two"));
+        assert.include(String("cause" in result && result.cause), "Daily swarm launch budget");
+        assert.lengthOf((yield* orchestrator.getThreadProjection(threadId)).subagents, 1);
+      }),
+  );
+
+  it.effect("checks provider consent and resources before starting Captain workers", () =>
+    Effect.gen(function* () {
+      const threadId = ThreadId.make("captain-providers");
+      const { settings, parentRun, orchestrator, delegate } = yield* startCaptain(threadId);
+      const profile = (yield* settings.getSettings).captains.find(
+        (item) => item.threadId === threadId,
+      )!;
+      const review = orchestrator.dispatch({
+        type: "delegated_task.request",
+        commandId: CommandId.make("cross-review"),
+        parentThreadId: threadId,
+        parentRunId: parentRun.id,
+        parentNodeId: parentRun.rootNodeId!,
+        task: "Check this change",
+        createdBy: "agent",
+        creationSource: "mcp",
+        modelSelection: { ...modelSelection, instanceId: alternateInstanceId },
+        runtimeMode: "approval-required",
+        interactionMode: "default",
+      });
+      const refused = yield* Effect.flip(review);
+      assert.include(String("cause" in refused && refused.cause), "enable other providers");
+      yield* settings.updateSettings({
+        setCaptain: { ...profile, swarmPolicy: { ...teamPolicy, reserveCores: 1024 } },
+      });
+      const blocked = yield* Effect.flip(delegate("no-slots"));
+      assert.include(String("cause" in blocked && blocked.cause), "CPU capacity");
+      yield* settings.updateSettings({
+        setCaptain: { ...profile, swarmPolicy: { ...teamPolicy, crossProvider: true } },
+      });
+      yield* review;
+      assert.equal(
+        (yield* orchestrator.getThreadProjection(threadId)).subagents[0]?.providerInstanceId,
+        alternateInstanceId,
+      );
+    }),
+  );
+  it.effect(
+    "refuses overlapping Captain schedules and replays the accepted occurrence exactly once",
+    () =>
+      Effect.gen(function* () {
+        const threadId = ThreadId.make("captain-schedule");
+        const { settings, parentRun, orchestrator } = yield* startCaptain(threadId);
+        const profile = (yield* settings.getSettings).captains.find(
+          (item) => item.threadId === threadId,
+        )!;
+        const occurrence = (key: string) =>
+          orchestrator.dispatch({
+            type: "message.dispatch",
+            commandId: CommandId.make(key),
+            threadId,
+            scheduledTaskId: ScheduledTaskId.make("captain-swarm:daily"),
+            messageId: MessageId.make(key),
+            text: "Review changes",
+            attachments: [],
+            dispatchMode: { type: "queue_after_active" },
+            createdBy: "user",
+            creationSource: "web",
+          });
+        assert.isTrue(Exit.isFailure(yield* Effect.exit(occurrence("busy"))));
+        const eventSink = yield* EventSink.EventSinkV2;
+        const now = yield* DateTime.now;
+        yield* eventSink.write({
+          commandId: CommandId.make("end-scheduled-test"),
+          events: [
+            {
+              id: EventId.make("schedule-ready"),
+              type: "run.updated",
+              threadId,
+              runId: parentRun.id,
+              occurredAt: now,
+              payload: { ...parentRun, status: "completed", startedAt: now, completedAt: now },
+            },
+          ],
+        });
+        assert.isTrue(Exit.isFailure(yield* Effect.exit(occurrence("no-budget"))));
+        yield* settings.updateSettings({ setCaptain: { ...profile, swarmPolicy: teamPolicy } });
+        yield* occurrence("morning");
+        yield* occurrence("morning");
+        assert.lengthOf(
+          (yield* orchestrator.getThreadProjection(threadId)).messages.filter(
+            (m) => m.scheduledTaskId,
+          ),
+          1,
+        );
+      }),
+  );
+
   it.effect("caps concurrent Captain delegations and releases the cap on demotion", () =>
     Effect.gen(function* () {
       const threadId = ThreadId.make("runtime-captain-limit");

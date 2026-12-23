@@ -1476,7 +1476,38 @@ export function codexMcpToolApprovalKey(approval: CodexMcpToolApproval): string 
   return JSON.stringify([approval.projectId, approval.instanceId, approval.server, approval.tool]);
 }
 
+export const CAPTAIN_SWARM_SCHEDULE_PREFIX = "captain-swarm:";
+export const CaptainSwarmRecipe = Schema.Struct({
+  name: TrimmedNonEmptyString.check(Schema.isMaxLength(60)),
+  assignments: Schema.Array(TrimmedNonEmptyString.check(Schema.isMaxLength(4000))).check(
+    Schema.isMinLength(1),
+    Schema.isMaxLength(12),
+  ),
+  context: Schema.String.check(Schema.isMaxLength(8000)),
+});
+export type CaptainSwarmRecipe = typeof CaptainSwarmRecipe.Type;
+export const CaptainSwarmPolicy = Schema.Struct({
+  crossProvider: Schema.Boolean,
+  managerSlots: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 12 })),
+  dailyStarts: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 1000 })),
+  dailyTokens: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 1000000000 })),
+  reserveMemoryMiB: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 1048576 })),
+  reserveCores: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 1024 })),
+});
+export type CaptainSwarmPolicy = typeof CaptainSwarmPolicy.Type;
+
 export const CaptainProfile = Schema.Struct({
+  swarmPolicy: Schema.optionalKey(CaptainSwarmPolicy),
+  swarmRecipes: Schema.optionalKey(
+    Schema.Array(CaptainSwarmRecipe).check(
+      Schema.isMaxLength(8),
+      Schema.makeFilter(
+        (recipes) =>
+          new Set(recipes.map((recipe) => recipe.name)).size === recipes.length ||
+          "Recipe names must be unique.",
+      ),
+    ),
+  ),
   threadId: ThreadId,
   name: Schema.String.check(Schema.isMaxLength(60)),
   avatar: Schema.String.check(Schema.isMaxLength(30)),

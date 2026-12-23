@@ -105,7 +105,7 @@ import * as Stream from "effect/Stream";
 import * as ProviderAdapterRegistry from "../orchestration-v2/ProviderAdapterRegistry.ts";
 import * as KeyedLock from "@t3tools/shared/KeyedLock";
 import {
-  activeCaptain,
+  captainTeam,
   CAPTAIN_ACTIVE_WORKER_STATUSES,
   captainWorkerLimitProblem,
 } from "../orchestration-v2/captainContext.ts";
@@ -3353,13 +3353,32 @@ const make = Effect.gen(function* () {
                 failure("orchestration_error", "Unable to read server settings."),
               ),
             );
-            const captain = activeCaptain(settings, scope.thread.threadId);
+            const team = yield* captainTeam(
+              settings,
+              scope.thread.threadId,
+              threadManagement.getThreadShell,
+            ).pipe(
+              Effect.mapError(() => failure("orchestration_error", "Could not read the Captain.")),
+            );
+            const captain = team?.profile;
             if (
               captain !== undefined &&
               !(yield* threadManagement.hasReceipt(
                 RemoteDelegation.remoteDelegationCommandId(scope, key),
               ))
             ) {
+              if (
+                team &&
+                (team.depth ||
+                  captain.swarmPolicy ||
+                  input.target?.driverKind ||
+                  (input.target?.providerInstanceId &&
+                    input.target.providerInstanceId !== team.root.modelSelection.instanceId))
+              )
+                return yield* failure(
+                  "invalid_request",
+                  "Managed teams must use local workers. Remote workers cannot share this Captain's budget.",
+                );
               if (input.isolation !== undefined && input.isolation !== captain.isolation) {
                 return yield* failure(
                   "invalid_request",
@@ -3422,7 +3441,12 @@ const make = Effect.gen(function* () {
       const settings = yield* serverSettings.getSettings.pipe(
         Effect.mapError(() => failure("orchestration_error", "Unable to read server settings.")),
       );
-      const isolation = input.isolation ?? activeCaptain(settings, parent.thread.id)?.isolation;
+      const team = yield* captainTeam(
+        settings,
+        parent.thread.id,
+        threadManagement.getThreadShell,
+      ).pipe(Effect.mapError(() => failure("orchestration_error", "Could not read the Captain.")));
+      const isolation = input.isolation ?? team?.profile.isolation;
       const target = yield* resolveTargetRechecking({
         parent,
         target: input.target,
